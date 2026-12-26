@@ -3,7 +3,7 @@ import { $, $$, api, esc, msg, skeleton, icon, usd, price, pct, ago, count, star
 const WIN = { m5: '5m', h1: '1h', h6: '6h', h24: '24h' };
 const COLS = [['price', 'Price', 0, 'opt2'], ['change', 'Change', 1, ''], ['mcap', 'Market cap', 1, ''], ['volume', 'Volume', 1, ''], ['liquidity', 'Liquidity', 1, 'opt'], ['holders', 'Holders', 1, 'opt'], ['traders', 'Traders', 1, 'opt'], ['age', 'Age', 1, 'opt']];
 const RANGES = [['mcap', 'Market cap ($)', 1], ['vol', 'Volume ($)', 1], ['liq', 'Liquidity ($)', 1], ['holders', 'Holders, at least', 0], ['age', 'Age in hours, at most', 0]];
-const DEF = { window: 'h24', sort: 'volume', dir: 'desc', mcapMin: '10000', liqMin: '3000' };
+const DEF = { window: 'h24', sort: 'volume', dir: 'desc', scope: 'launch', mcapMin: '10000', liqMin: '3000' };
 
 export const rows = (list, w) => list.map((t) => {
   const s = t.stats[w], b = s.buyVolume + s.sellVolume;
@@ -22,7 +22,7 @@ export async function screener(el, ctx) {
   if (!WIN[st.window]) st.window = 'h24';
   el.innerHTML = `<div class="head"><div><h1>Solana tokens, live</h1><p id="count">Loading markets</p></div><div class="sum" id="sum"></div></div>
   <div class="bar"><div class="seg" role="group" aria-label="Time window">${Object.entries(WIN).map(([k, l]) => `<button data-win="${k}" aria-pressed="${st.window === k}">${l}</button>`).join('')}</div>
-  <select id="pad" aria-label="Launchpad"><option value="">All launchpads</option></select><select id="quote" aria-label="Paired with"><option value="">Any pair</option></select>
+  <select id="scope" aria-label="Token type"><option value="launch">Launchpad coins</option><option value="" ${st.scope === 'launch' ? '' : 'selected'}>All tokens</option></select><select id="pad" aria-label="Launchpad"><option value="">All launchpads</option></select><select id="quote" aria-label="Paired with"><option value="">Any pair</option></select>
   <button class="btn" id="more" aria-expanded="false">Filters</button><label class="check"><input type="checkbox" id="flagged" ${st.flagged === '1' ? 'checked' : ''}><span id="flabel">Show flagged</span></label></div>
   <form class="filters" id="filters" hidden>${RANGES.map(([k, l, two]) => `<fieldset><legend>${l}</legend>${two ? `<input name="${k}Min" inputmode="decimal" placeholder="Min" aria-label="${l} minimum" value="${esc(st[k + 'Min'])}"><input name="${k}Max" inputmode="decimal" placeholder="Max" aria-label="${l} maximum" value="${esc(st[k + 'Max'])}">` : `<input name="${k}${k === 'age' ? 'Max' : 'Min'}" inputmode="decimal" placeholder="Any" aria-label="${l}" value="${esc(st[k + (k === 'age' ? 'Max' : 'Min')])}">`}</fieldset>`).join('')}
   <div style="display:flex;gap:8px;align-items:end"><button class="btn main">Apply filters</button><button class="btn" type="button" id="reset">Reset</button></div></form>
@@ -55,11 +55,12 @@ export async function screener(el, ctx) {
     if (s) { const k = s.dataset.sort; st.dir = st.sort === k && st.dir === 'desc' ? 'asc' : 'desc'; st.sort = k; load(true); }
   };
   $('#more').onclick = () => { const f = $('#filters'); f.hidden = !f.hidden; $('#more').setAttribute('aria-expanded', !f.hidden); };
+  $('#scope').onchange = (e) => { st.scope = e.target.value; st.launchpad = ''; load(true); };
   $('#pad').onchange = (e) => { st.launchpad = e.target.value; e.target.blur(); load(true); };
   $('#quote').onchange = (e) => { st.quote = e.target.value; e.target.blur(); load(true); };
   $('#flagged').onchange = (e) => { st.flagged = e.target.checked ? '1' : ''; load(true); };
   $('#filters').onsubmit = (e) => { e.preventDefault(); for (const [k, v] of new FormData(e.target)) st[k] = v.replace(/[$,\s]/g, '').replace(/^([\d.]+)([kmb])$/i, (_, a, b) => a * { k: 1e3, m: 1e6, b: 1e9 }[b.toLowerCase()]); load(true); };
-  $('#reset').onclick = () => { for (const k in st) delete st[k]; Object.assign(st, DEF); $$('#filters input').forEach((i) => { i.value = DEF[i.name] || ''; }); $('#flagged').checked = false; $$('[data-win]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.win === 'h24')); load(true); };
+  $('#reset').onclick = () => { for (const k in st) delete st[k]; Object.assign(st, DEF); $$('#filters input').forEach((i) => { i.value = DEF[i.name] || ''; }); $('#flagged').checked = false; $('#scope').value = 'launch'; $$('[data-win]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.win === 'h24')); load(true); };
   await load(); ctx.every(10_000, load);
 }
 

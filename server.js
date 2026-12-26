@@ -101,7 +101,7 @@ route('/api/token/:address/holders', async (req, res) => {
   const top = await settle(src.holders(address, t?.supply));
   const p = page(req);
   const full = src.hasSolscan() ? await settle(src.ssHolders(address, p)) : null;
-  if (!top && !full) throw new Error('holders unavailable');
+  if (!top && !full) return res.status(503).json({ error: process.env.SOLANA_RPC_URL ? 'The Solana RPC isn’t responding. Try again shortly.' : 'Holder lists need a private Solana RPC, which isn’t connected yet.' });
   const label = new Map((top || []).map((h) => [h.owner, h]));
   const rows = full ? full.items.map((h) => ({ rank: h.rank, owner: h.owner, account: h.address, amount: h.amount / 10 ** h.decimals, pct: h.percentage, label: label.get(h.owner)?.label || null, kind: label.get(h.owner)?.kind || 'wallet' })) : top;
   const wallets = (top || rows).filter((h) => h.kind === 'wallet');

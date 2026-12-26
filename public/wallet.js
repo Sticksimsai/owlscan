@@ -10,7 +10,7 @@ export async function walletPage(el, ctx) {
   const st = { tab: 'holdings', page: 1 }; let txs = [];
   const dl = [['SOL balance', `${compact(w.sol)} SOL`], ['SOL value', usd(w.solValue)], ['Token value', usd(w.total - (w.solValue || 0))], ['Tokens held', count(w.tokenCount)], ['Token accounts', count(w.accounts)], ['Type', { program: 'Program', 'token-account': 'Token account' }[w.kind] || 'Wallet'],
     w.fundedBy && ['Funded by', wallet(w.fundedBy)], w.fundedAt && ['Funded', when(w.fundedAt)], w.activeDays != null && ['Active for', `${count(w.activeDays)} days`]].filter(Boolean);
-  const parts = [['SOL', w.solValue || 0], ...w.tokens.slice(0, 4).filter((t) => t.value).map((t) => [t.symbol || short(t.mint), t.value])];
+  const parts = [['SOL', w.solValue || 0], ...w.tokens.slice(0, 4).filter((t) => t.value > w.total * 0.001).map((t) => [t.symbol || short(t.mint), t.value])];
   const other = w.total - parts.reduce((n, p) => n + p[1], 0); if (other > w.total * 0.001) parts.push(['Other', other]);
   const C = ['#38e07b', '#4b8fd6', '#f2b84b', '#b08af0', '#ff7468', '#4d6358'];
   el.innerHTML = `<div class="prof"><div><h1>${esc(w.label || 'Wallet')}<small>${short(a)}</small></h1><div class="row">${copyBtn(a)} ${w.tags.map((x) => `<span class="tag">${esc(String(x).replaceAll('_', ' '))}</span>`).join(' ')} ${ext(`https://solscan.io/account/${a}`, 'Solscan')}</div></div><div class="price"><b>${usd(w.total)}</b><span class="dim">Total value</span></div></div>

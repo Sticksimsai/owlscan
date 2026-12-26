@@ -3,7 +3,7 @@ import { $, $$, api, esc, msg, skeleton, icon, usd, pct, ago, count, star, flags
 const LANES = [['fresh', 'New', 'Newest first'], ['heating', 'Heating up', 'Net buying in the last 5m'], ['graduated', 'Graduated', 'Left the curve in 24h']];
 const coin = (t, isNew) => `<a class="coin ${isNew ? 'new' : ''}" href="/token/${esc(t.mint)}">${icon(t)}
   <div class="nm"><b>${esc(t.symbol)}</b> <span class="dim">${esc(t.name)}</span></div><div class="r"><b>${usd(t.mcap)}</b> ${star(t.mint)}</div>
-  <div class="facts"><span>${ago(t.createdAt)}</span><span>${count(t.holders)} holders</span><span>${usd(t.stats.m5.volume)} vol</span>${t.audit.devMints > 1 ? `<span class="${t.audit.devMints > 20 ? 'warn' : ''}">dev made ${count(t.audit.devMints)}</span>` : ''} ${flags(t)}</div>
+  <div class="facts"><span>${ago(t.createdAt)}</span>${t.holders == null ? '' : `<span>${count(t.holders)} holder${t.holders === 1 ? '' : 's'}</span>`}<span>${usd(t.stats.m5.volume)} vol</span>${t.audit.devMints > 1 ? `<span class="${t.audit.devMints > 20 ? 'warn' : ''}">dev made ${count(t.audit.devMints)}</span>` : ''} ${flags(t)}</div>
   <div class="r">${pct(t.stats.m5.change)}</div>${t.curve != null ? `<div class="curve" title="${t.curve.toFixed(0)}% to graduation"><i style="width:${Math.min(100, t.curve)}%"></i></div>` : ''}</a>`;
 
 export async function pulse(el, ctx) {
