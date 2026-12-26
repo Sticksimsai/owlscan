@@ -1,32 +1,51 @@
 # Owlscan
 
-Solana token screener with full token and wallet profiles.
+An open-source Solana token screener with free token profiles that any app can use.
 
-- **Screener**: price, market cap, volume, liquidity, holders and traders over 5m, 1h, 6h and 24h, with launchpad, pair and range filters. Filters are kept in the URL.
-- **Pulse**: new, heating up and graduated launches.
-- **Token profile**: chart, labelled holders, trades, pools, dev history and safety checks.
-- **Wallet profile**: portfolio value, holdings, transactions and tokens launched.
-- **Transaction page**: who gained and lost what.
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Sticksimsai/owlscan)
+
+## Why
+
+Showing a coin's logo and links shouldn't cost its dev money, and terminals shouldn't have to pay to read them. Here, the wallet that launched a coin signs its profile, and everyone can read it for free.
+
+- **Verified by signature.** Only the launch wallet can publish, so nobody has to review requests.
+- **Checkable.** The full log, signatures included, is a public download.
+- **Hosted by anyone.** Set `MIRROR_URL` and your copy syncs every profile, checking each signature itself.
+
+## API
+
+```
+GET /v1/tokens/:mint               chain facts and profile
+GET /v1/tokens?mints=A,B           profiles for up to 100 mints
+GET /v1/profiles?since=TIME        profiles changed since a time
+GET /v1/profiles/export            signed log, one JSON object per line
+```
+
+60 requests a minute without a key, 600 with a free one. Create a key at `/developers` and send it as `x-api-key`.
+
+The public API serves only the open registry and facts read from the chain. It does not pass on market data, because the feeds the website uses don't allow that.
 
 ## Run
 
 ```
 npm install
-npm start          # live data on http://localhost:3000
+npm start          # http://localhost:3000
 npm run dev:mock   # offline, with made-up test data
 npm test
 ```
 
-## Environment variables
-
-All optional. The site works without any of them.
-
-| Name | What it adds |
+| Variable | Use |
 |---|---|
-| `SOLSCAN_API_KEY` | Every holder page, transfers, wallet labels, funding source. Solscan's terms need Level 2 or higher for a public site, and wallet labels also start at Level 2. |
-| `SOLANA_RPC_URL` | A private RPC (Helius, Triton, etc.). Recommended: public RPCs often rate limit holder lists and wallets. |
-| `JUPITER_API_KEY` | Higher limits on the main market feed. |
+| `DATA_DIR` | Where the profile log is kept. Defaults to `/data` if that folder exists. On Render, without a disk there, submissions stay off. |
+| `SOLANA_RPC_URL` | Your Solana RPC. Needed for holder lists. |
+| `JUPITER_API_KEY` | Higher limits on the market feed. |
+| `MIRROR_URL` | Another Owlscan to sync profiles from. |
+| `ADMIN_TOKEN` | Lets you hide a profile: `POST /v1/admin/hide` with `{ "mint": "…" }`. |
 
-## Data sources
+A mirror proves each profile was signed by the wallet it names. It relies on the source instance for having checked that this wallet launched the coin.
 
-Jupiter Tokens API (prices, holder counts, audit), DexScreener (pools, socials), GeckoTerminal (candles, trades), Solana RPC (holders, wallets, transactions), Solscan Pro (optional). `/api/status` shows the health of each one.
+## Credits
+
+Market data on the website is powered by Jupiter (Metis). Charts, trades and pools are from GeckoTerminal. Charts are drawn with TradingView Lightweight Charts. If you run a copy, keep these credits visible and check each provider's terms for your own use.
+
+MIT licensed.

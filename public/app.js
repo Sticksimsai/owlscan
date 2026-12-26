@@ -3,12 +3,14 @@ import { screener, watchlist } from './screener.js';
 import { pulse } from './pulse.js';
 import { token } from './token.js';
 import { walletPage, txPage } from './wallet.js';
+import { claim, developers } from './open.js';
 
 const main = $('#main');
 let stop = null, seq = 0;
 const ROUTES = [
   [/^\/$/, screener, 'Screener'], [/^\/pulse$/, pulse, 'Pulse'], [/^\/watchlist$/, watchlist, 'Watchlist'],
   [/^\/token\/(\w+)$/, token, 'Token'], [/^\/(?:wallet|account)\/(\w+)$/, walletPage, 'Wallet'], [/^\/tx\/(\w+)$/, txPage, 'Transaction'],
+  [/^\/claim\/(\w+)$/, claim, 'Edit profile'], [/^\/developers$/, developers, 'Developers'],
 ];
 async function render() {
   stop?.(); stop = null;
@@ -74,8 +76,8 @@ addEventListener('keydown', (e) => { if (e.key === '/' && !/INPUT|SELECT|TEXTARE
 async function status() {
   try {
     const s = await api('/api/status');
-    const bad = Object.entries(s.sources).filter(([, h]) => h.lastFail && h.lastFail > (h.lastOk || 0)).map(([n]) => n);
-    $('#sources').innerHTML = bad.length ? `<span class="warn">Slow or limited right now: ${esc(bad.join(', '))}</span>` : `<span class="up">All data sources live</span>, tracking ${s.tokens.toLocaleString('en-US')} tokens`;
+    const slow = Object.values(s.sources).includes('slow');
+    $('#sources').innerHTML = `${slow ? '<span class="warn">Some data is delayed</span>' : '<span class="up">All data live</span>'}, tracking ${s.tokens.toLocaleString('en-US')} tokens`;
   } catch { $('#sources').textContent = 'Can’t reach the server'; }
 }
 render(); setTimeout(status, 2500); setInterval(() => { if (!document.hidden) status(); }, 30_000);

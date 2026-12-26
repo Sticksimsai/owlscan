@@ -5,6 +5,8 @@ import path from 'node:path';
 import * as src from './lib/sources.js';
 import * as market from './lib/market.js';
 import { health } from './lib/http.js';
+import { v1 } from './lib/v1.js';
+import * as registry from './lib/registry.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 export const app = express();
@@ -19,6 +21,8 @@ app.use((req, res, next) => {
   next();
 });
 
+app.use('/v1', v1);
+
 const hits = new Map();
 setInterval(() => hits.clear(), 60_000).unref();
 app.use('/api', (req, res, next) => {
@@ -32,7 +36,6 @@ app.use('/api', (req, res, next) => {
 const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const SIG = /^[1-9A-HJ-NP-Za-km-z]{80,90}$/;
 const settle = async (p) => { try { return await p; } catch { return null; } };
-const page = (req) => Math.min(100, Math.max(1, parseInt(req.query.page) || 1));
 const route = (url, fn) => app.get(url, async (req, res) => {
   try { await fn(req, res); } catch (e) {
     console.error(req.path, e.message);
@@ -66,22 +69,12 @@ route('/api/search', async (req, res) => {
 
 route('/api/token/:address', async (req, res) => {
   const { address } = req.params;
-  const [list, pairs, meta] = await Promise.all([
-    src.jupSearch(address), settle(src.dexPools(address)), src.hasSolscan() ? settle(src.ssTokenMeta(address)) : null,
-  ]);
+  const [list, pools] = await Promise.all([src.jupSearch(address), settle(src.pools(address))]);
   const raw = list.find((t) => t.id === address);
   if (!raw) return res.status(404).json({ error: 'No token found at this address.' });
   const t = market.put(raw);
-  if (pairs?.length) market.enrich(t, pairs);
-  res.json({
-    token: t,
-    pools: (pairs || []).map((p) => ({
-      address: p.pairAddress, dex: p.dexId, label: p.labels?.[0] || null, base: p.baseToken?.symbol, quote: p.quoteToken?.symbol, price: +p.priceUsd || null,
-      liquidity: p.liquidity?.usd ?? null, volume: p.volume?.h24 ?? null, txns: (p.txns?.h24?.buys || 0) + (p.txns?.h24?.sells || 0), createdAt: p.pairCreatedAt || null,
-    })).sort((a, b) => (b.liquidity || 0) - (a.liquidity || 0)),
-    solscan: src.hasSolscan(),
-    onchain: meta ? { creator: meta.creator || null, createdAt: meta.created_time ? meta.created_time * 1000 : null, mintTx: meta.first_mint_tx || meta.create_tx || null, mintAuthority: meta.mint_authority || null, freezeAuthority: meta.freeze_authority || null } : null,
-  });
+  if (pools?.length) market.enrich(t, pools);
+  res.json({ token: t, pools: pools || [], profile: registry.profile(address), claims: registry.canWrite() });
 });
 
 route('/api/token/:address/candles', async (req, res) => {
@@ -97,19 +90,12 @@ route('/api/token/:address/holders', async (req, res) => {
   const { address } = req.params;
   let t = market.get(address);
   if (!t) { const raw = (await src.jupSearch(address)).find((x) => x.id === address); if (raw) t = market.put(raw); }
-  // The labelled top 20 comes from chain; Solscan adds every page after that.
-  const top = await settle(src.holders(address, t?.supply));
-  const p = page(req);
-  const full = src.hasSolscan() ? await settle(src.ssHolders(address, p)) : null;
-  if (!top && !full) return res.status(503).json({ error: process.env.SOLANA_RPC_URL ? 'The Solana RPC isn’t responding. Try again shortly.' : 'Holder lists need a private Solana RPC, which isn’t connected yet.' });
-  const label = new Map((top || []).map((h) => [h.owner, h]));
-  const rows = full ? full.items.map((h) => ({ rank: h.rank, owner: h.owner, account: h.address, amount: h.amount / 10 ** h.decimals, pct: h.percentage, label: label.get(h.owner)?.label || null, kind: label.get(h.owner)?.kind || 'wallet' })) : top;
-  const wallets = (top || rows).filter((h) => h.kind === 'wallet');
+  const rows = await settle(src.holders(address, t?.supply));
+  if (!rows) return res.status(503).json({ error: process.env.SOLANA_RPC_URL ? 'The Solana network connection isn’t responding. Try again shortly.' : 'Holder lists aren’t switched on yet.' });
+  const share = (list) => list.reduce((n, h) => n + (h.pct || 0), 0);
   res.json({
-    rows, page: p, more: Boolean(full && p * 40 < full.total), total: full?.total ?? t?.holders ?? null, price: t?.price ?? null, dev: t?.dev || null,
-    top10: p === 1 ? wallets.slice(0, 10).reduce((n, h) => n + (h.pct || 0), 0) : null,
-    pools: p === 1 ? (top || []).filter((h) => h.kind === 'pool').reduce((n, h) => n + (h.pct || 0), 0) : null,
-    locked: p === 1 ? (top || []).filter((h) => h.kind === 'lock').reduce((n, h) => n + (h.pct || 0), 0) : null,
+    rows, total: t?.holders ?? null, price: t?.price ?? null, dev: t?.dev || null,
+    top10: share(rows.filter((h) => h.kind === 'wallet').slice(0, 10)), pools: share(rows.filter((h) => h.kind === 'pool')), locked: share(rows.filter((h) => h.kind === 'lock')),
   });
 });
 const named = async (rows) => {
@@ -117,19 +103,9 @@ const named = async (rows) => {
   if (mints.length) await settle(src.jupMints(mints).then((l) => l.forEach(market.put)));
   return rows.map((r) => { const t = market.get(r.mint); return { ...r, symbol: t?.symbol || null, icon: t?.icon || null, price: t?.price ?? null }; });
 };
-for (const kind of ['token', 'account']) {
-  route(`/api/${kind === 'token' ? 'token' : 'wallet'}/:address/transfers`, async (req, res) => {
-    if (!src.hasSolscan()) return res.status(501).json({ error: 'Transfers need a Solscan Pro key.' });
-    const rows = await src.ssTransfers(kind, req.params.address, page(req));
-    res.json({ rows: await named(rows), more: rows.length === 40, page: page(req) });
-  });
-}
-
 route('/api/wallet/:address', async (req, res) => {
   const { address } = req.params;
-  const [held, meta, kind] = await Promise.all([
-    src.walletHoldings(address), src.hasSolscan() ? settle(src.ssAccountMeta(address)) : null, settle(src.accountKind(address)),
-  ]);
+  const [held, kind] = await Promise.all([src.walletHoldings(address), settle(src.accountKind(address))]);
   const mints = held.tokens.map((t) => t.mint).slice(0, 500);
   const info = new Map(((await settle(src.jupMints([src.SOL, ...mints]))) || []).map((r) => [r.id, market.put(r)]));
   const sol = info.get(src.SOL)?.price ?? null;
@@ -146,9 +122,6 @@ route('/api/wallet/:address', async (req, res) => {
     total: (solValue || 0) + tokens.reduce((n, t) => n + (t.value || 0), 0),
     tokenCount: tokens.length, accounts: held.accounts, unpriced: tokens.filter((t) => t.value == null).length, tokens: tokens.slice(0, 200),
     launches: market.byDev(address).sort((a, b) => b.createdAt - a.createdAt).slice(0, 50),
-    solscan: src.hasSolscan(),
-    label: meta?.account_label || null, tags: meta?.account_tags || [],
-    fundedBy: meta?.funded_by?.funded_by || null, fundedAt: meta?.funded_by?.block_time ? meta.funded_by.block_time * 1000 : null, activeDays: meta?.active_age ?? null,
   });
 });
 route('/api/wallet/:address/transactions', async (req, res) => {
@@ -161,7 +134,8 @@ route('/api/tx/:sig', async (req, res) => {
   if (!t) return res.status(404).json({ error: 'No confirmed transaction found with this signature.' });
   res.json({ ...t, changes: await named(t.changes) });
 });
-app.get('/api/status', (req, res) => res.json({ ...market.stats(), solscan: src.hasSolscan(), privateRpc: Boolean(process.env.SOLANA_RPC_URL), sources: health }));
+// Says what is healthy without naming who supplies it.
+app.get('/api/status', (req, res) => res.json({ ...market.stats(), profiles: registry.total(), claims: registry.canWrite(), sources: Object.fromEntries(Object.entries(health).map(([k, h]) => [k, h.lastFail && h.lastFail > (h.lastOk || 0) ? 'slow' : 'live'])) }));
 app.get('/healthz', (req, res) => res.json({ ok: true }));
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 
@@ -172,6 +146,7 @@ app.get(/.*/, (req, res) => (path.extname(req.path) ? res.status(404).end() : re
 
 if (process.env.NODE_ENV !== 'test') {
   market.startLoops();
+  if (process.env.MIRROR_URL) registry.startMirror(process.env.MIRROR_URL);
   const port = process.env.PORT || 3000;
   app.listen(port, '0.0.0.0', () => { console.log(`Owlscan listening on ${port}`); market.touch(); });
 }

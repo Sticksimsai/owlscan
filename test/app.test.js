@@ -1,7 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MINT, WALLET, SIGN, LIST, down } from './mock.js';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { MINT, WALLET, SIGN, LIST, SIGNER, DEV, down } from './mock.js';
 process.env.NODE_ENV = 'test';
+process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'owl-'));
 const { app } = await import('../server.js');
 const { checks, normalize } = await import('../lib/token.js');
 const server = app.listen(0);
@@ -40,7 +45,7 @@ test('wallet total equals SOL plus priced tokens', async () => {
   const { body: w } = await get(`/api/wallet/${WALLET}`);
   assert.equal(w.sol, 42.7);
   assert.ok(Math.abs(w.total - (w.solValue + w.tokens.reduce((n, t) => n + (t.value || 0), 0))) < 1e-6);
-  assert.ok(w.unpriced >= 1); assert.equal(w.label, null);
+  assert.ok(w.unpriced >= 1);
 });
 test('transaction shows balance changes', async () => {
   const { body } = await get(`/api/tx/${SIGN}`);
@@ -53,19 +58,48 @@ test('search routes addresses and signatures', async () => {
   assert.equal((await get(`/api/search?q=${SIGN}`)).body.go, `/tx/${SIGN}`);
   assert.ok((await get('/api/search?q=TEST1')).body.results.length);
 });
-test('Solscan adds labels, paging and transfers when a key is set', async () => {
-  assert.equal((await get(`/api/token/${MINT}/transfers`)).status, 501);
-  process.env.SOLSCAN_API_KEY = 'test';
-  assert.equal((await get(`/api/wallet/${WALLET}`)).body.label, 'Test label');
-  assert.equal((await get(`/api/token/${MINT}/holders?page=2`)).body.rows[0].rank, 41);
-  assert.equal((await get(`/api/token/${MINT}/transfers`)).body.rows[0].amount, 125000);
-  down.add('solscan'); // key rejected or out of quota: pages still work
-  assert.equal((await get(`/api/token/${LIST[2].id}/holders`)).status, 200);
-  assert.equal((await get(`/api/wallet/${LIST[2].dev}`)).status, 200);
-  down.clear(); delete process.env.SOLSCAN_API_KEY;
+const post = async (p, body, headers = {}) => { const r = await fetch(`http://127.0.0.1:${server.address().port}${p}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
+const sign = (m) => crypto.sign(null, Buffer.from(m), SIGNER.privateKey).toString('base64');
+const reg = await import('../lib/registry.js');
+
+test('only the launch wallet can publish, and only with a real signature', async () => {
+  const profile = { description: 'A coin\nMint: fake', website: 'https://example.com', twitter: 'https://x.com/a' };
+  assert.equal((await post('/v1/profiles/prepare', { mint: MINT, wallet: WALLET, profile })).status, 403);
+  assert.equal((await post('/v1/profiles/prepare', { mint: MINT, wallet: DEV, profile: { website: 'javascript:alert(1)' } })).status, 400);
+  assert.equal((await post('/v1/profiles/prepare', { mint: MINT, wallet: DEV, profile: { twitter: 'https://evil.com/a' } })).status, 400);
+  const a = (await post('/v1/profiles/prepare', { mint: MINT, wallet: DEV, profile })).body;
+  assert.ok(!a.message.includes('\nMint: fake'), 'a description cannot add lines to the signed message');
+  assert.equal((await post('/v1/profiles/submit', { nonce: a.nonce, signature: Buffer.alloc(64).toString('base64') })).status, 400);
+  assert.equal((await post('/v1/profiles/submit', { nonce: a.nonce, signature: sign(a.message) })).status, 200);
+  assert.equal((await post('/v1/profiles/submit', { nonce: a.nonce, signature: sign(a.message) })).status, 400, 'a nonce works once');
+  const { body } = await get(`/v1/tokens/${MINT}`);
+  assert.equal(body.profile.verifiedBy, DEV); assert.equal(body.onchain.decimals, 6);
+  assert.equal((await get(`/api/token/${MINT}`)).body.profile.website, 'https://example.com/');
+  assert.equal((await get(`/v1/tokens?mints=${MINT},${LIST[2].id}`)).body.items.length, 1);
+  assert.equal((await get('/v1/profiles')).body.items.length, 1);
+});
+test('mirrors reject tampered profiles', async () => {
+  const line = (await get('/v1/profiles/export')).body;
+  const later = new Date(Date.now() - 1).toISOString();
+  assert.ok(reg.verify(line.wallet, reg.profileMessage(line), line.signature));
+  assert.equal(reg.importLog(JSON.stringify({ ...line, issuedAt: later, profile: { website: 'https://scam.com' } })), 0);
+  assert.equal(reg.importLog(JSON.stringify({ ...line, mint: LIST[3].id })), 0);
+});
+test('API keys raise the limit and bad ones are refused', async () => {
+  const a = (await post('/v1/keys/prepare', { wallet: DEV })).body;
+  const { key } = (await post('/v1/keys/submit', { nonce: a.nonce, signature: sign(a.message) })).body;
+  const call = (k) => fetch(`http://127.0.0.1:${server.address().port}/v1`, { headers: { 'x-api-key': k } });
+  const ok = await call(key);
+  assert.equal(ok.headers.get('x-ratelimit-limit'), '600'); assert.equal(ok.headers.get('access-control-allow-origin'), '*');
+  assert.equal((await call('owl_nope')).status, 401);
+  assert.ok(!fs.readFileSync(path.join(process.env.DATA_DIR, 'keys.jsonl'), 'utf8').includes(key), 'only a hash is stored');
+});
+test('nothing public names a paid provider', async () => {
+  const text = JSON.stringify((await get('/api/status')).body) + JSON.stringify((await get(`/v1/tokens/${MINT}`)).body);
+  assert.ok(!/solscan|dexscreener|helius|chainstack|rpc|jupiter/i.test(text));
 });
 test('an upstream outage never blanks the screener', async () => {
-  down.add('jup.ag'); down.add('dexscreener');
+  down.add('jup.ag');
   assert.ok((await get('/api/screener')).body.rows.length > 10);
   down.clear();
 });

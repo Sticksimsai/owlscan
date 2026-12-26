@@ -22,7 +22,7 @@ export async function screener(el, ctx) {
   if (!WIN[st.window]) st.window = 'h24';
   el.innerHTML = `<div class="head"><div><h1>Solana tokens, live</h1><p id="count">Loading markets</p></div><div class="sum" id="sum"></div></div>
   <div class="bar"><div class="seg" role="group" aria-label="Time window">${Object.entries(WIN).map(([k, l]) => `<button data-win="${k}" aria-pressed="${st.window === k}">${l}</button>`).join('')}</div>
-  <select id="scope" aria-label="Token type"><option value="launch">Launchpad coins</option><option value="" ${st.scope === 'launch' ? '' : 'selected'}>All tokens</option></select><select id="pad" aria-label="Launchpad"><option value="">All launchpads</option></select><select id="quote" aria-label="Paired with"><option value="">Any pair</option></select>
+  <select id="scope" aria-label="Token type"><option value="launch">Launchpad coins</option><option value="" ${st.scope === 'launch' ? '' : 'selected'}>All tokens</option></select><select id="pad" aria-label="Launchpad"><option value="">All launchpads</option></select>
   <button class="btn" id="more" aria-expanded="false">Filters</button><label class="check"><input type="checkbox" id="flagged" ${st.flagged === '1' ? 'checked' : ''}><span id="flabel">Show flagged</span></label></div>
   <form class="filters" id="filters" hidden>${RANGES.map(([k, l, two]) => `<fieldset><legend>${l}</legend>${two ? `<input name="${k}Min" inputmode="decimal" placeholder="Min" aria-label="${l} minimum" value="${esc(st[k + 'Min'])}"><input name="${k}Max" inputmode="decimal" placeholder="Max" aria-label="${l} maximum" value="${esc(st[k + 'Max'])}">` : `<input name="${k}${k === 'age' ? 'Max' : 'Min'}" inputmode="decimal" placeholder="Any" aria-label="${l}" value="${esc(st[k + (k === 'age' ? 'Max' : 'Min')])}">`}</fieldset>`).join('')}
   <div style="display:flex;gap:8px;align-items:end"><button class="btn main">Apply filters</button><button class="btn" type="button" id="reset">Reset</button></div></form>
@@ -45,7 +45,6 @@ export async function screener(el, ctx) {
       $('#flabel').textContent = d.hidden ? `Show ${d.hidden} flagged` : 'Show flagged';
       $('#sum').innerHTML = [[usd(d.totals.volume), `${WIN[st.window]} volume`], [usd(d.totals.liquidity), 'Liquidity'], [`${d.total ? Math.round((d.totals.up / d.total) * 100) : 0}%`, 'Trading up']].map(([a, b]) => `<div><b>${a}</b><span>${b}</span></div>`).join('');
       if (!$('#pad').matches(':focus')) fill($('#pad'), d.launchpads, 'All launchpads', st.launchpad);
-      if (!$('#quote').matches(':focus')) fill($('#quote'), d.quotes, 'Any pair', st.quote);
     } catch (e) { if (ctx.live() && !$('#tb tr[data-href]')) $('#tb').innerHTML = `<tr><td colspan="10">${msg('Couldn’t load markets', e.message, true)}</td></tr>`; }
   }
   el.onclick = (e) => {
@@ -57,7 +56,6 @@ export async function screener(el, ctx) {
   $('#more').onclick = () => { const f = $('#filters'); f.hidden = !f.hidden; $('#more').setAttribute('aria-expanded', !f.hidden); };
   $('#scope').onchange = (e) => { st.scope = e.target.value; st.launchpad = ''; load(true); };
   $('#pad').onchange = (e) => { st.launchpad = e.target.value; e.target.blur(); load(true); };
-  $('#quote').onchange = (e) => { st.quote = e.target.value; e.target.blur(); load(true); };
   $('#flagged').onchange = (e) => { st.flagged = e.target.checked ? '1' : ''; load(true); };
   $('#filters').onsubmit = (e) => { e.preventDefault(); for (const [k, v] of new FormData(e.target)) st[k] = v.replace(/[$,\s]/g, '').replace(/^([\d.]+)([kmb])$/i, (_, a, b) => a * { k: 1e3, m: 1e6, b: 1e9 }[b.toLowerCase()]); load(true); };
   $('#reset').onclick = () => { for (const k in st) delete st[k]; Object.assign(st, DEF); $$('#filters input').forEach((i) => { i.value = DEF[i.name] || ''; }); $('#flagged').checked = false; $('#scope').value = 'launch'; $$('[data-win]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.win === 'h24')); load(true); };
