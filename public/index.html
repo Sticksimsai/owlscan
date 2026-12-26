@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Owlscan</title>
+<meta name="description" content="Solana token screener with full token and wallet profiles: holders, trades, dev history, safety checks and portfolios.">
+<meta name="theme-color" content="#0c1210">
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="preload" href="/vendor/hanken.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="/" aria-label="Owlscan home"><img src="/logo.svg" alt="" width="42" height="28"><span>Owlscan</span></a>
+  <nav aria-label="Main"><a href="/">Screener</a><a href="/pulse">Pulse</a><a href="/watchlist">Watchlist</a></nav>
+  <form class="search" id="search" role="search">
+    <input id="q" type="search" autocomplete="off" spellcheck="false" aria-label="Search tokens, wallets or transactions" placeholder="Search token, wallet or transaction">
+    <kbd>/</kbd>
+    <div id="results" class="results" hidden></div>
+  </form>
+</header>
+<main id="main" tabindex="-1"></main>
+<footer><span id="sources">Checking data sources</span><span>Not financial advice. Checks are automated and can miss things.</span></footer>
+<div id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
