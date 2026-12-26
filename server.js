@@ -167,7 +167,7 @@ app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 
 app.get('/vendor/charts.js', (req, res) => res.sendFile('node_modules/lightweight-charts/dist/lightweight-charts.standalone.production.mjs', { root, headers: { 'Content-Type': 'text/javascript' }, maxAge: '7d' }));
 app.get('/vendor/hanken.woff2', (req, res) => res.sendFile('node_modules/@fontsource-variable/hanken-grotesk/files/hanken-grotesk-latin-wght-normal.woff2', { root, maxAge: '365d' }));
-app.use(express.static(path.join(root, 'public'), { index: false, maxAge: '5m' }));
+app.use(express.static(path.join(root, 'public'), { index: false, maxAge: 0 }));
 app.get(/.*/, (req, res) => (path.extname(req.path) ? res.status(404).end() : res.sendFile('public/index.html', { root, maxAge: 0 })));
 
 if (process.env.NODE_ENV !== 'test') {
