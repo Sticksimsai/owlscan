@@ -5,6 +5,9 @@ import { xLink } from './xlink.js';
 const KEEP = 'pumpscreener:draft';
 const TEXT = ['name', 'symbol', 'description', 'twitter'];
 const ART = { logo: { w: 512, h: 512, label: 'Profile picture', hint: 'Square' }, banner: { w: 1500, h: 500, label: 'Banner', hint: '3:1, wide' } };
+const px = (w, h, d) => `<svg width="${w * 2}" height="${h * 2}" viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><path d="${d}" fill-rule="evenodd"/></svg>`;
+const PLUS = px(7, 7, 'M3 0h1v3h3v1H4v3H3V4H0V3h3z'), TICK = px(7, 6, 'M6 0h1v2H6v1H5v1H4v1H3v1H2V5H1V4H0V3h1v1h1v1h1V4h1V3h1V2h1z'), LOCK = px(6, 7, 'M1 0h4v3h1v4H0V3h1zM2 1v2h2V1z');
+const X = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.2 2.3h3.4l-7.4 8.4 8.7 11.5h-6.8l-5.3-7-6.1 7H1.300l7.900-9L.9 2.300h7l4.800 6.300zm-1.200 17.900h1.900L6.900 4.200h-2z"/></svg>';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const sol = (n) => (n == null ? '–' : `${n.toFixed(n < 1 ? 4 : 3)} SOL`);
 
@@ -27,40 +30,46 @@ export async function launch(el, ctx) {
   let draft = {}; try { draft = JSON.parse(localStorage.getItem(KEEP)) || {}; } catch { /* none */ }
   const art = { logo: null, banner: null };
   let cost = { open: false, usd: 100, sol: null }, busy = false;
+  if (draft.symbol) draft.symbol = draft.symbol.replace(/^\$+/, '');
   const v = (k) => esc(draft[k] || '');
-  const input = (k, label, ph, extra = '') => `<label>${label}<input name="${k}" value="${v(k)}" placeholder="${ph}" ${extra}></label>`;
-  const drop = (k) => `<div class="drop ${k}" data-drop="${k}"><input type="file" id="f-${k}" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="${ART[k].label}"><label for="f-${k}"><b>${ART[k].label}</b><span>${ART[k].hint}${k === 'banner' ? ', optional' : ''}</span></label></div>`;
-  el.innerHTML = `<div class="head"><div><h1>Launch a coin</h1><p>It costs $100, which keeps slop launches out. The money goes to people who lose.</p></div></div>
-  <div class="cols launch"><form class="box form" id="f" novalidate>
-    <fieldset><legend>Look</legend><div class="art">${drop('logo')}${drop('banner')}</div></fieldset>
-    <fieldset><legend>Coin</legend><div class="two">${input('name', 'Name', 'PVE', 'maxlength="32" required')}${input('symbol', 'Ticker', 'PVE', 'maxlength="11" required autocapitalize="characters"')}</div>
-      <label>Description<textarea name="description" maxlength="280" placeholder="What is this coin about?">${v('description')}</textarea></label></fieldset>
-    <fieldset><legend>Links</legend><div class="two">${input('twitter', 'X', '@handle or post link', 'maxlength="200" autocapitalize="off" autocorrect="off" spellcheck="false"')}<label>Website<span class="locked"><svg width="12" height="14" viewBox="0 0 6 7" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><path d="M1 0h4v3h1v4H0V3h1zM2 1v2h2V1z" fill-rule="evenodd"/></svg>Its page here</span></label></div>
-      <p class="dim small">Every coin’s website is locked to its PumpScreener page, so nobody can point buyers somewhere else.</p></fieldset>
+  const file = (k) => `<input type="file" id="f-${k}" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="${ART[k].label}">`;
+  el.innerHTML = `<div class="mint"><div class="head"><div><h1>Launch a coin</h1><p>Fill in your coin’s page, then launch it on Pump.fun for $100.</p></div></div>
+  <div class="cols launch"><form class="box sheet" id="f" novalidate>
+    <div class="drop banner" data-drop="banner">${file('banner')}<label for="f-banner"><span class="cta">${PLUS}<b>Add a banner</b></span><span class="spec">1500 × 500, optional</span><span class="swap">Change banner</span></label><button type="button" class="off" id="unbanner" hidden>Remove</button></div>
+    <div class="idrow"><div class="drop logo" data-drop="logo">${file('logo')}<label for="f-logo"><span class="cta">${PLUS}<b>Picture</b></span><span class="swap">Change</span></label></div>
+      <div class="names"><input class="nm" name="name" aria-label="Name" value="${v('name')}" placeholder="Coin name" maxlength="32" required autocomplete="off"><span class="tk"><span aria-hidden="true">$</span><input name="symbol" aria-label="Ticker" value="${v('symbol')}" placeholder="TICKER" maxlength="11" required autocomplete="off" autocapitalize="characters" spellcheck="false"></span></div></div>
+    <div class="fields">
+      <label class="fl"><span>Description <i id="count"></i></span><textarea name="description" maxlength="280" placeholder="What is this coin about?">${v('description')}</textarea></label>
+      <label class="fl"><span>X</span><span class="in">${X}<input name="twitter" value="${v('twitter')}" placeholder="@handle or post link" maxlength="200" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="xsay"><em id="xsay" role="status"></em></span></label>
+      <div class="fl"><span>Website</span><span class="in fixed">${LOCK}<span>${esc(location.host)}/token/…</span><em>Locked</em></span><p class="dim small">Always the coin’s page here, so nobody can point buyers somewhere else.</p></div>
+    </div>
   </form>
-  <aside><section class="box preview" aria-label="Preview"><div class="cover" id="p-banner"></div><div class="who"><span class="ic big" id="p-logo">?</span><div><b id="p-name">Your coin</b><span class="dim" id="p-symbol">$TICKER</span></div></div><p id="p-desc" class="dim"></p><div class="row" id="p-links"></div></section>
-  <section class="box pay"><dl id="cost"></dl><button class="btn go" id="go" disabled>Launch</button><p class="say" id="say" role="status"></p><p class="dim small">All $${cost.usd} goes to the <a class="lnk" href="/treasury">treasury</a>, which shares money back with people who lose. If the launch fails, it isn’t taken.</p></section></aside></div>`;
+  <aside><section class="box pay till"><div class="fee"><span class="dim">Launch fee</span><b>$${cost.usd}</b><span class="dim" id="sol"></span></div>
+    <div class="cut"><p><span>Creator fee</span><b>1% of trades</b></p><div class="half" aria-hidden="true"><i></i><i></i></div><p class="small"><span><b>0.5%</b> to you, in PUMP</span><span><b>0.5%</b> to the treasury</span></p></div>
+    <ul class="need" id="need"></ul>
+    <button class="btn go" id="go" disabled>Launch</button><div class="run" id="run" aria-hidden="true" hidden>${'<i></i>'.repeat(4)}</div><p class="say" id="say" role="status"></p>
+    <p class="dim small">All $${cost.usd} goes to the <a class="lnk" href="/treasury">treasury</a>, which shares money back with people who lose. If the launch fails, it isn’t taken. Network costs show in your wallet.</p></section></aside></div></div>`;
   const f = $('#f'), go = $('#go'), say = $('#say');
   const data = () => Object.fromEntries(TEXT.map((k) => [k, f.elements[k].value.trim()]));
   const tell = (cls, html) => { say.className = `say ${cls}`; say.innerHTML = html; };
 
+  // How far a running launch has got, 1 to 4
+  const step = (n) => { const r = $('#run'); if (!r) return; r.hidden = !n; [...r.children].forEach((i, k) => { i.className = k + 1 < n ? 'on' : k + 1 === n ? 'now' : ''; }); };
+
   function paint() {
-    const d = data();
-    $('#p-name').textContent = d.name || 'Your coin';
-    $('#p-symbol').textContent = `$${(d.symbol.replace(/^\$/, '') || 'TICKER').toUpperCase()}`;
-    $('#p-desc').textContent = d.description;
-    $('#p-links').innerHTML = `<span class="tag">Website</span>${d.twitter ? `<span class="tag">${esc(xLink(d.twitter)?.label || 'X link not recognised')}</span>` : ''}`;
-    for (const [k, id] of [['logo', '#p-logo'], ['banner', '#p-banner']]) {
-      $(id).style.backgroundImage = art[k] ? `url(${art[k].url})` : ''; $(id).classList.toggle('has', !!art[k]);
-      const box = $(`[data-drop=${k}]`); box.style.backgroundImage = art[k] ? `url(${art[k].url})` : ''; box.classList.toggle('has', !!art[k]);
-    }
-    $('#cost').innerHTML = [['Launch', `$${cost.usd} <span class="dim">${sol(cost.sol)}</span>`], ['Network costs', '<span class="dim">Shown in your wallet</span>'], ['Creator fee', '1% of trades'], ['You keep', 'Half, paid in PUMP']].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
-    go.textContent = busy ? 'Working' : cost.open ? `Launch for $${cost.usd}` : 'Launches open soon';
+    const d = data(), x = d.twitter ? xLink(d.twitter) : null;
+    $('#count').textContent = d.description ? `${d.description.length}/280` : '';
+    $('#xsay').textContent = !d.twitter ? '' : x ? x.label : 'Not an X link'; $('#xsay').className = !d.twitter || x ? '' : 'down';
+    for (const k of ['logo', 'banner']) { const box = $(`[data-drop=${k}]`); box.style.backgroundImage = art[k] ? `url(${art[k].url})` : ''; box.classList.toggle('has', !!art[k]); }
+    $('#unbanner').hidden = !art.banner || busy;
+    $('#sol').textContent = cost.sol == null ? '' : `about ${sol(cost.sol)}`;
+    $('#need').innerHTML = [['Picture', art.logo], ['Name', d.name], ['Ticker', d.symbol]].map(([t, ok]) => `<li class="${ok ? 'ok' : ''}">${ok ? TICK : '<i></i>'}${t}<span class="sr">${ok ? ' added' : ' missing'}</span></li>`).join('');
+    go.textContent = busy ? 'Launching' : cost.open ? `Launch for $${cost.usd}` : 'Launches open soon';
     go.disabled = busy || !cost.open;
   }
   const keep = () => { try { localStorage.setItem(KEEP, JSON.stringify(data())); } catch { /* private mode */ } };
   async function take(k, file) {
-    if (!file) return;
+    if (!file || busy) return;
     try {
       const blob = await fit(file, ART[k]);
       if (art[k]) URL.revokeObjectURL(art[k].url);
@@ -69,7 +78,8 @@ export async function launch(el, ctx) {
     } catch (e) { tell('down', esc(e.message)); }
     if (ctx.live()) paint();
   }
-  f.oninput = () => { paint(); keep(); };
+  f.oninput = (e) => { if (e.target.name === 'symbol' && /[$\s]/.test(e.target.value)) e.target.value = e.target.value.replace(/[$\s]/g, ''); tell('', ''); paint(); keep(); };
+  $('#unbanner').onclick = () => { if (busy || !art.banner) return; URL.revokeObjectURL(art.banner.url); art.banner = null; paint(); $('#f-banner').focus(); };
   f.onsubmit = (e) => { e.preventDefault(); start(); };
   for (const k of ['logo', 'banner']) {
     $(`#f-${k}`).onchange = (e) => { take(k, e.target.files[0]); e.target.value = ''; };
@@ -85,13 +95,13 @@ export async function launch(el, ctx) {
   async function start() {
     if (busy || !cost.open) return;
     const d = data();
-    const miss = !art.logo ? ['Add a profile picture.', '#f-logo'] : !d.name ? ['Give the coin a name.', '[name=name]'] : !d.symbol ? ['Give the coin a ticker.', '[name=symbol]'] : null;
+    const miss = !art.logo ? ['Add a profile picture.', '#f-logo'] : !d.name ? ['Give the coin a name.', '[name=name]'] : !d.symbol ? ['Give the coin a ticker.', '[name=symbol]'] : d.twitter && !xLink(d.twitter) ? ['For X, use a handle like @name or a link to a post.', '[name=twitter]'] : null;
     if (miss) { tell('down', miss[0]); $(miss[1]).focus(); return; }
     busy = true; paint();
     try {
-      tell('dim', 'Connect your wallet');
+      step(1); tell('dim', 'Connect your wallet');
       const w = await connect();
-      tell('dim', 'Uploading images');
+      step(2); tell('dim', 'Uploading images');
       for (const a of Object.values(art)) if (a && !a.id) a.id = (await post('/api/launch/image', a.blob)).id;
       const body = { ...d, wallet: w.address, logo: art.logo.id, banner: art.banner?.id || '' };
       tell('dim', 'Checking the launch on Solana');
@@ -103,9 +113,9 @@ export async function launch(el, ctx) {
         for (let i = 0; i < 25 && !p; i++) { await wait(1500); try { p = await post('/api/launch/prepare', body); } catch (e) { if (e.status !== 425) throw e; } }
         if (!p?.tx) throw new Error('Setup is taking longer than usual. Try again in a minute. The launch fee wasn’t charged.');
       }
-      tell('dim', `Approve it in your wallet${p.totalSol == null ? '' : `. Total: about ${sol(p.totalSol)}`}`);
+      step(3); tell('dim', `Approve it in your wallet${p.totalSol == null ? '' : `. Total: about ${sol(p.totalSol)}`}`);
       const tx = await w.signTx(p.tx);
-      tell('dim', 'Launching. Keep this page open');
+      step(4); tell('dim', 'Launching. Keep this page open');
       const r = await post('/api/launch/submit', { id: p.id, tx });
       let status = r.status;
       for (let i = 0; i < 60 && status === 'sent'; i++) { await wait(5000); status = (await api(`/api/launch/${r.mint}`).catch(() => r)).status; }
@@ -115,7 +125,7 @@ export async function launch(el, ctx) {
       busy = false;
       if (ctx.live()) done(r.mint, d);
       return;
-    } catch (e) { if (ctx.live()) tell('down', esc(why(e, 'Nothing was charged.'))); }
+    } catch (e) { if (ctx.live()) { step(0); tell('down', esc(why(e, 'Nothing was charged.'))); } }
     busy = false; if (ctx.live()) paint();
   }
   function done(mint, d) {
@@ -123,6 +133,6 @@ export async function launch(el, ctx) {
     el.innerHTML = `<div class="done"><img src="${esc(art.logo.url)}" alt="" width="96" height="96"><h1>${esc(text)}</h1><p class="dim">Its page is up with your picture, banner and links.</p><div class="row"><a class="btn light" href="/token/${esc(mint)}">Open its page</a><a class="btn" href="https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(`${location.origin}/token/${mint}`)}" target="_blank" rel="noopener">Share on X</a><button class="btn" data-copy="${esc(mint)}">Copy address</button></div></div>`;
     scrollTo(0, 0);
   }
-  const price = async () => { try { cost = await api('/api/launch'); } catch { /* keep last */ } if (ctx.live() && !busy && $('#cost')) paint(); };
+  const price = async () => { try { cost = await api('/api/launch'); } catch { /* keep last */ } if (ctx.live() && !busy && $('#need')) paint(); };
   paint(); await price(); ctx.every(30_000, price);
 }
