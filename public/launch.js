@@ -46,11 +46,13 @@ export async function launch(el, ctx) {
   </form>
   <aside><section class="box pay till"><div class="fee"><span class="dim">Launch fee</span><b>$${cost.usd}</b><span class="dim" id="sol"></span></div>
     <div class="cut"><p><span>Creator fee</span><b>1% of trades</b></p><div class="half" aria-hidden="true"><i></i><i></i></div><p class="small"><span><b>0.5%</b> to you, in PUMP</span><span><b>0.5%</b> to the treasury</span></p></div>
+    <div class="dev" id="dev" hidden><label for="devpct"><span>Dev buy</span><output id="devout"></output></label><input type="range" id="devpct" min="0" max="3" step="0.1" value="0" aria-describedby="devsay"><p class="small dim" id="devsay"></p></div>
     <ul class="need" id="need"></ul>
     <button class="btn go" id="go" disabled>Launch</button><div class="run" id="run" aria-hidden="true" hidden>${'<i></i>'.repeat(4)}</div><p class="say" id="say" role="status"></p>
     <p class="dim small">All $${cost.usd} goes to the <a class="lnk" href="/treasury">treasury</a>, which shares money back with people who lose. If the launch fails, it isn’t taken. Network costs show in your wallet.</p></section></aside></div></div>`;
   const f = $('#f'), go = $('#go'), say = $('#say');
   const data = () => Object.fromEntries(TEXT.map((k) => [k, f.elements[k].value.trim()]));
+  const dev = () => (cost.dev ? Number($('#devpct').value) : 0);
   const tell = (cls, html) => { say.className = `say ${cls}`; say.innerHTML = html; };
 
   // How far a running launch has got, 1 to 4
@@ -62,9 +64,13 @@ export async function launch(el, ctx) {
     $('#xsay').textContent = !d.twitter ? '' : x ? x.label : 'Not an X link'; $('#xsay').className = !d.twitter || x ? '' : 'down';
     for (const k of ['logo', 'banner']) { const box = $(`[data-drop=${k}]`); box.style.backgroundImage = art[k] ? `url(${art[k].url})` : ''; box.classList.toggle('has', !!art[k]); }
     $('#unbanner').hidden = !art.banner || busy;
+    const pct = dev(), each = cost.dev?.sol?.[Math.round(pct * 10) - 1];
+    $('#dev').hidden = !cost.dev; $('#devpct').disabled = busy; $('#devpct').style.setProperty('--at', `${(pct / 3) * 100}%`);
+    $('#devout').innerHTML = pct ? `<b>${pct}%</b> about ${sol(each)}` : 'None'; $('#devpct').setAttribute('aria-valuetext', pct ? `${pct}% of supply, about ${sol(each)}` : 'None');
+    $('#devsay').textContent = pct ? 'You get in first, in the same transaction as the launch. Your coin’s page will show it.' : 'Optional, up to 3% of supply.';
     $('#sol').textContent = cost.sol == null ? '' : `about ${sol(cost.sol)}`;
     $('#need').innerHTML = [['Picture', art.logo], ['Name', d.name], ['Ticker', d.symbol]].map(([t, ok]) => `<li class="${ok ? 'ok' : ''}">${ok ? TICK : '<i></i>'}${t}<span class="sr">${ok ? ' added' : ' missing'}</span></li>`).join('');
-    go.textContent = busy ? 'Launching' : cost.open ? `Launch for $${cost.usd}` : 'Launches open soon';
+    go.textContent = busy ? 'Launching' : cost.open ? `Launch for $${cost.usd}${pct ? ` + ${sol(each)}` : ''}` : 'Launches open soon';
     go.disabled = busy || !cost.open;
   }
   const keep = () => { try { localStorage.setItem(KEEP, JSON.stringify(data())); } catch { /* private mode */ } };
@@ -79,6 +85,7 @@ export async function launch(el, ctx) {
     if (ctx.live()) paint();
   }
   f.oninput = (e) => { if (e.target.name === 'symbol' && /[$\s]/.test(e.target.value)) e.target.value = e.target.value.replace(/[$\s]/g, ''); tell('', ''); paint(); keep(); };
+  $('#devpct').oninput = () => { tell('', ''); paint(); };
   $('#unbanner').onclick = () => { if (busy || !art.banner) return; URL.revokeObjectURL(art.banner.url); art.banner = null; paint(); $('#f-banner').focus(); };
   f.onsubmit = (e) => { e.preventDefault(); start(); };
   for (const k of ['logo', 'banner']) {
@@ -98,12 +105,13 @@ export async function launch(el, ctx) {
     const miss = !art.logo ? ['Add a profile picture.', '#f-logo'] : !d.name ? ['Give the coin a name.', '[name=name]'] : !d.symbol ? ['Give the coin a ticker.', '[name=symbol]'] : d.twitter && !xLink(d.twitter) ? ['For X, use a handle like @name or a link to a post.', '[name=twitter]'] : null;
     if (miss) { tell('down', miss[0]); $(miss[1]).focus(); return; }
     busy = true; paint();
+    let swapped = false;
     try {
       step(1); tell('dim', 'Connect your wallet');
       const w = await connect();
       step(2); tell('dim', 'Uploading images');
       for (const a of Object.values(art)) if (a && !a.id) a.id = (await post('/api/launch/image', a.blob)).id;
-      const body = { ...d, wallet: w.address, logo: art.logo.id, banner: art.banner?.id || '' };
+      const body = { ...d, wallet: w.address, logo: art.logo.id, banner: art.banner?.id || '', dev: dev() };
       tell('dim', 'Checking the launch on Solana');
       let p = await post('/api/launch/prepare', body);
       if (p.setup) {
@@ -113,7 +121,14 @@ export async function launch(el, ctx) {
         for (let i = 0; i < 25 && !p; i++) { await wait(1500); try { p = await post('/api/launch/prepare', body); } catch (e) { if (e.status !== 425) throw e; } }
         if (!p?.tx) throw new Error('Setup is taking longer than usual. Try again in a minute. The launch fee wasn’t charged.');
       }
-      step(3); tell('dim', `Approve it in your wallet${p.totalSol == null ? '' : `. Total: about ${sol(p.totalSol)}`}`);
+      if (p.swap) {
+        step(3); tell('dim', `Your dev buy is paid in PUMP. First, approve swapping about ${sol(p.swap.sol)} for it. The launch comes next, and any PUMP left over is yours`);
+        await post('/api/launch/submit', { id: p.swap.id, tx: await w.signTx(p.swap.tx) });
+        tell('dim', 'Swapping'); body.swapped = true; swapped = true; p = null;
+        for (let i = 0; i < 25 && !p; i++) { await wait(1500); try { p = await post('/api/launch/prepare', body); } catch (e) { if (e.status !== 425) throw e; } }
+        if (!p?.tx) throw new Error('The swap is taking longer than usual. Check your wallet, then try again.');
+      }
+      step(3); tell('dim', `Approve ${swapped ? 'the launch' : 'it'} in your wallet${p.totalSol == null ? '' : `. Total: about ${sol(p.totalSol)}`}${p.devPump ? ` and ${Math.ceil(p.devPump).toLocaleString('en')} PUMP` : ''}`);
       const tx = await w.signTx(p.tx);
       step(4); tell('dim', 'Launching. Keep this page open');
       const r = await post('/api/launch/submit', { id: p.id, tx });
@@ -125,7 +140,7 @@ export async function launch(el, ctx) {
       busy = false;
       if (ctx.live()) done(r.mint, d);
       return;
-    } catch (e) { if (ctx.live()) { step(0); tell('down', esc(why(e, 'Nothing was charged.'))); } }
+    } catch (e) { if (ctx.live()) { step(0); tell('down', esc(swapped ? `${why(e, '')} The PUMP you swapped for is in your wallet, so the next try won’t need a swap.`.replace('Nothing was charged. ', '') : why(e, 'Nothing was charged.'))); } }
     busy = false; if (ctx.live()) paint();
   }
   function done(mint, d) {

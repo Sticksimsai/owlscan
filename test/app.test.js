@@ -225,9 +225,80 @@ test('launch profiles are proven by their transaction', async () => {
   globalThis.fetch = real;
 });
 
+/* ---------- dev buy ---------- */
+const BN = require('bn.js'), spl = require('@solana/spl-token');
+const setGlobal = async () => {
+  const d = await globalAccount(); // the supply numbers sit after a flag and two addresses
+  [1073000000000000n, 30000000000n, 793100000000000n, 1000000000000000n].forEach((v, i) => d.writeBigUInt64LE(v, 73 + i * 8));
+  const g = pump.PUMP_SDK.decodeGlobal({ data: d, owner: pump.PUMP_PROGRAM_ID }); assert.equal(String(g.tokenTotalSupply), '1000000000000000');
+  put(pump.GLOBAL_PDA, d, pump.PUMP_PROGRAM_ID);
+};
+const later = async (fn) => { const now = Date.now; Date.now = () => now() + 6 * 60_000; try { return await fn(); } finally { Date.now = now; } }; // skips the terms cache
+const devAta = spl.getAssociatedTokenAddressSync(new w3.PublicKey(PUMP), devKey.publicKey, true, new w3.PublicKey(T22));
+const fund = (pumpAmount) => { const d = Buffer.alloc(165); d.writeBigUInt64LE(BigInt(Math.round(pumpAmount * 1e6)), 64); put(devAta, d, T22); };
+const V3 = Buffer.from(pump.pumpIdl.instructions.find((i) => /^buy_?v3$/i.test(i.name)).discriminator);
+
+test('a dev buy of up to 3% happens inside the launch transaction', async () => {
+  await setGlobal();
+  const seed = new BN('576000000000'); // 576,000 PUMP
+  const qc = Buffer.concat([Buffer.from(pump.pumpIdl.accounts.find((a) => a.name === 'QuoteControl').discriminator), Buffer.alloc(96), Buffer.from([1, 0, 0, 0]), new w3.PublicKey(PUMP).toBuffer(), seed.toArrayLike(Buffer, 'le', 8)]);
+  put(pump.QUOTE_CONTROL_PDA, qc, pump.PUMP_PROGRAM_ID);
+  const fc = Buffer.alloc(4000); Buffer.from(pump.pumpIdl.accounts.find((a) => /^fee_?config$/i.test(a.name)).discriminator).copy(fc);
+  fc.writeBigUInt64LE(100n, 49); // Pump.fun's own 1%
+  put(pump.PUMP_FEE_CONFIG_PDA, fc, pump.PUMP_FEE_PROGRAM_ID);
+  const q = await later(async () => (await get('/api/launch')).body.dev);
+  assert.equal(q.max, 3); assert.equal(q.sol.length, 30); assert.ok(q.sol.every((x, i) => x > (q.sol[i - 1] || 0)), JSON.stringify(q));
+  const plain = seed.toNumber() * 0.03 / (1.073 - 0.03) / 1e6; // what 3% costs on the curve before fees
+  assert.ok(q.sol[29] * 59.7 / 0.002 >= plain && q.sol[29] * 59.7 / 0.002 < plain * 1.05, `${q.sol[29] * 59.7 / 0.002} vs ${plain}`);
+
+  fund(1e6);
+  const p = await post('/api/launch/prepare', await coin({ dev: 3 }));
+  assert.equal(p.status, 200, JSON.stringify(p.body)); assert.ok(p.body.tx, 'enough PUMP, so no swap');
+  assert.ok(Buffer.from(p.body.tx, 'base64').length <= 1232);
+  const ixs = open(p.body.tx).instructions, buy = ixs.at(-1);
+  assert.ok(buy.programId.equals(pump.PUMP_PROGRAM_ID) && buy.data.subarray(0, 8).equals(V3), 'the buy is last, after the split is locked');
+  assert.equal(buy.data.readBigUInt64LE(8), 30_000_000_000_000n, 'exactly 3% of a billion');
+  assert.ok(Number(buy.data.readBigUInt64LE(16)) / 1e6 <= plain * 1.05, 'the most it can cost is capped');
+  const s = await post('/api/launch/submit', { id: p.body.id, tx: signLaunch(p.body.tx) });
+  assert.equal(s.body.status, 'live', JSON.stringify(s.body));
+  assert.equal((await get(`/api/token/${p.body.mint}`)).body.devPct, 3, 'its page says so');
+});
+test('a dev buy can’t go over 3% or be tampered with', async () => {
+  for (const dev of [3.01, 50, -1, 'lots', 1e9, null === 0]) if (dev) assert.equal((await post('/api/launch/prepare', await coin({ dev }))).status, 400, String(dev));
+  const p = (await post('/api/launch/prepare', await coin({ dev: 1 }))).body;
+  const more = signLaunch(p.tx, (m) => { m.instructions.at(-1).data.writeBigUInt64LE(90_000_000_000_000n, 8); });
+  assert.equal((await post('/api/launch/submit', { id: p.id, tx: more })).status, 400);
+  assert.ok(!open((await post('/api/launch/prepare', await coin({ dev: 0 }))).body.tx).instructions.some((i) => i.data.subarray(0, 8).equals(V3)), 'no dev buy unless asked');
+});
+test('a long name leaves less room with a dev buy, and says how much', async () => {
+  const r = await post('/api/launch/prepare', await coin({ dev: 1, name: 'N'.repeat(32), symbol: 'S'.repeat(10) }));
+  if (r.status === 400) assert.match(r.body.error, /Take \d+ characters? off/); else assert.ok(Buffer.from(r.body.tx, 'base64').length <= 1232);
+  const ok = await post('/api/launch/prepare', await coin({ dev: 1, name: 'N'.repeat(20), symbol: 'SSSSSS' }));
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+});
+test('a wallet short of PUMP swaps first, and only once the launch checks out', async () => {
+  fund(0);
+  chain.swapTx = (who) => { const m = new w3.TransactionMessage({ payerKey: new w3.PublicKey(who), recentBlockhash: PUMP, instructions: [w3.SystemProgram.transfer({ fromPubkey: new w3.PublicKey(who), toPubkey: new w3.PublicKey(WALLET), lamports: 5 })] }); return Buffer.from(new w3.VersionedTransaction(m.compileToV0Message()).serialize()).toString('base64'); };
+  const body = await coin({ dev: 2 }), a = await post('/api/launch/prepare', body);
+  assert.ok(a.body.swap?.tx, JSON.stringify(a.body)); assert.ok(a.body.swap.sol > 0 && !a.body.tx);
+  const sent = chain.sent.length;
+  assert.equal((await post('/api/launch/submit', { id: a.body.swap.id, tx: a.body.swap.tx })).status, 400, 'unsigned');
+  assert.equal(chain.sent.length, sent);
+  const b = (await post('/api/launch/prepare', body)).body.swap;
+  assert.equal((await post('/api/launch/submit', { id: b.id, tx: signed(b.tx) })).body.swap, true);
+  assert.equal((await post('/api/launch/prepare', { ...body, swapped: true })).status, 425, 'waits for the PUMP to arrive, and never swaps twice');
+  fund(1e6);
+  assert.ok((await post('/api/launch/prepare', { ...body, swapped: true })).body.tx);
+  fund(0); chain.swapTx = () => Buffer.from(new w3.VersionedTransaction(new w3.TransactionMessage({ payerKey: new w3.PublicKey(WALLET), recentBlockhash: PUMP, instructions: [] }).compileToV0Message()).serialize()).toString('base64');
+  assert.equal((await post('/api/launch/prepare', body)).status, 502, 'refuses a swap for someone else’s wallet');
+  chain.simError = { InstructionError: [2, { Custom: 1 }] };
+  const r = await post('/api/launch/prepare', body); chain.simError = null;
+  assert.ok(!r.body.swap, 'no swap for a launch that would fail');
+});
+
 test('launches stop if Pump.fun turns custom creator fees off', async () => {
   put(pump.GLOBAL_PDA, await globalAccount({ creatorFeeConfigurable: false }), pump.PUMP_PROGRAM_ID);
-  const now = Date.now; Date.now = () => now() + 6 * 60_000;
+  const now = Date.now; Date.now = () => now() + 13 * 60_000;
   const r = await post('/api/launch/prepare', await coin()); Date.now = now;
   assert.equal(r.status, 400); assert.match(r.body.error, /1% coins/);
   put(pump.GLOBAL_PDA, await globalAccount(), pump.PUMP_PROGRAM_ID);

@@ -72,7 +72,7 @@ route('/api/token/:address', async (req, res) => {
   const { address } = req.params;
   const [, pools] = await Promise.all([settle(market.fresh(address)), settle(src.pools(address))]);
   if (pools?.length) market.enrich(address, pools);
-  res.json({ token: market.get(address), pools: pools || [], profile: registry.profile(address), claims: registry.canWrite(), split: launch.enabled() ? await settle(launch.checkSplit(address)) : null });
+  res.json({ token: market.get(address), pools: pools || [], profile: registry.profile(address), claims: registry.canWrite(), split: launch.enabled() ? await settle(launch.checkSplit(address)) : null, devPct: launch.get(address)?.devPct || null });
 });
 
 route('/api/token/:address/candles', async (req, res) => {
@@ -145,9 +145,9 @@ const act = (fn) => async (req, res) => {
     res.status(e.status || 502).json({ error: e.status ? e.message : 'The Solana network isn’t responding. Nothing was charged. Try again shortly.' });
   }
 };
-app.get('/api/launch', act(async () => ({ open: launch.enabled(), claims: registry.canWrite(), usd: launch.PRICE_USD, ...(await settle(launch.quote()) || { sol: null }) })));
+app.get('/api/launch', act(async () => ({ open: launch.enabled(), claims: registry.canWrite(), usd: launch.PRICE_USD, ...(await settle(launch.quote()) || { sol: null }), dev: await settle(launch.devQuote()) })));
 app.post('/api/launch/image', limit('img', 30), express.raw({ type: () => true, limit: '2mb' }), act(async (req) => { const id = launch.saveImage(req.body); return { id, url: `/media/${id}` }; }));
-app.post('/api/launch/prepare', limit('prep', 20), express.json({ limit: '8kb' }), act((req) => launch.prepare(req.body || {}, launch.baseUrl(req))));
+app.post('/api/launch/prepare', limit('prep', 60), express.json({ limit: '8kb' }), act((req) => launch.prepare(req.body || {}, launch.baseUrl(req))));
 app.post('/api/launch/submit', limit('send', 20), express.json({ limit: '8kb' }), act((req) => launch.submit(req.body || {})));
 app.get('/api/launch/:address', (req, res) => { const r = launch.get(req.params.address); return r ? res.json({ mint: r.mint, status: r.status, tx: r.tx }) : res.status(404).json({ error: 'Not found' }); });
 app.get('/api/treasury', act(() => treasury.overview()));

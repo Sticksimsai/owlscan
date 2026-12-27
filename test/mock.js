@@ -25,7 +25,7 @@ export const WALLET = id(9000), MINT = LIST[1].id, SIGN = id(77, 88);
 const LOCK = id(4001), POOL = id(4002);
 export const down = new Set();
 // Just enough chain to launch on: accounts by address, and a record of what was sent.
-export const chain = { treasury: null, sol: 42.7, pump: 1e6, history: new Map(), accounts: new Map(), sent: [], simError: null, status: { confirmationStatus: 'confirmed', err: null } };
+export const chain = { swapLoss: 0, swapTx: () => '', treasury: null, sol: 42.7, pump: 1e6, history: new Map(), accounts: new Map(), sent: [], simError: null, status: { confirmationStatus: 'confirmed', err: null } };
 
 const rpc = ({ method, params }) => {
   const v = (value) => ({ value });
@@ -58,6 +58,8 @@ globalThis.fetch = (real => async (url, opt) => {
   if ([...down].some((d) => u.hostname.includes(d))) return new Response('{}', { status: 429 });
   let out;
   if (u.hostname.endsWith('jup.ag')) {
+    if (u.pathname.endsWith('/quote')) { const got = Math.floor(Number(u.searchParams.get('amount')) / 1e9 * (59.7 / 0.002) * 1e6 * (1 - chain.swapLoss)); out = { otherAmountThreshold: String(Math.floor(got * 0.99)), outAmount: String(got) }; return new Response(JSON.stringify(out)); }
+    if (u.pathname.endsWith('/swap')) return new Response(JSON.stringify({ swapTransaction: chain.swapTx(JSON.parse(opt.body).userPublicKey) }));
     if (u.pathname.endsWith('/search')) { const q = u.searchParams.get('query'), s = q.split(','); out = ALL.filter((t) => s.includes(t.id) || t.symbol.toLowerCase().includes(q.toLowerCase())); }
     else if (u.pathname.endsWith('/recent')) out = [...FRESH, XSS]; else out = [...LIST, ...GRAD];
   } else if (u.hostname === 'api.geckoterminal.com') {
