@@ -10,13 +10,13 @@ export async function token(el, ctx) {
   let d = await api(`/api/token/${mint}`);
   if (!ctx.live()) return;
   let t = d.token;
-  document.title = `${t.symbol} | Owlscan`;
+  document.title = `${t.symbol} | PumpScreener`;
   const age = t.createdAt ? Date.now() - t.createdAt : 1e12;
   const st = { frame: age < 2 * 3600e3 ? '1m' : age < 2 * 86400e3 ? '5m' : age < 14 * 86400e3 ? '1h' : '4h', tab: 'holders', win: 'h24', type: 'area', unit: 'mcap' };
-  try { Object.assign(st, JSON.parse(localStorage.getItem('owlscan:chart'))); } catch { /* defaults */ }
+  try { Object.assign(st, JSON.parse(localStorage.getItem('pumpscreener:chart'))); } catch { /* defaults */ }
   const seg = (label, attr, list, on) => `<div class="seg" role="group" aria-label="${label}">${list.map(([k, l]) => `<button data-${attr}="${k}" aria-pressed="${k === on}">${l}</button>`).join('')}</div>`;
   el.innerHTML = `<div id="top"></div><div class="strip" id="strip"></div><div class="cols"><div>
-    <section class="box"><header class="tools">${seg('Candle size', 'frame', FRAMES.map((f) => [f, f]), st.frame)}${seg('Chart type', 'type', [['area', 'Area'], ['line', 'Line'], ['candles', 'Candles']], st.type)}${seg('Show', 'unit', [['mcap', 'Market cap'], ['price', 'Price']], st.unit)}</header><div id="chart"><div class="ohlc" id="ohlc" aria-hidden="true"></div><div id="plot"></div><div class="mark" aria-hidden="true"><img src="/logo.svg" alt="" width="27" height="18">Owlscan</div></div></section>
+    <section class="box"><header class="tools">${seg('Candle size', 'frame', FRAMES.map((f) => [f, f]), st.frame)}${seg('Chart type', 'type', [['area', 'Area'], ['line', 'Line'], ['candles', 'Candles']], st.type)}${seg('Show', 'unit', [['mcap', 'Market cap'], ['price', 'Price']], st.unit)}</header><div id="chart"><div class="ohlc" id="ohlc" aria-hidden="true"></div><div id="plot"></div><div class="mark" aria-hidden="true"><img src="/logo.svg" alt="" width="13" height="18">PumpScreener</div></div></section>
     <section class="box"><header><div class="tabs" role="tablist">${[['holders', 'Holders'], ['trades', 'Trades'], ['pools', 'Pools']].map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${k === st.tab}">${l}</button>`).join('')}</div></header><div id="tab"></div></section></div>
     <aside><a class="btn go" href="https://jup.ag/swap/SOL-${esc(mint)}" target="_blank" rel="noopener" title="Opens jup.ag">Trade ${esc(t.symbol)}</a><section class="box"><header><h2>Activity</h2><div class="seg" role="group" aria-label="Time window">${[['m5', '5m'], ['h1', '1h'], ['h6', '6h'], ['h24', '24h']].map(([k, l]) => `<button data-win="${k}" aria-pressed="${k === st.win}">${l}</button>`).join('')}</div></header><div id="flow"></div><dl id="act"></dl></section>
     <section class="box"><header><h2>Safety checks</h2><span id="verdict"></span></header><ul class="checks" id="checks"></ul></section>
@@ -132,7 +132,7 @@ export async function token(el, ctx) {
     if (!ctx.live()) return;
     const f = e.target.closest('[data-frame]'), w = e.target.closest('[data-win]'), b = e.target.closest('[data-tab]'), y = e.target.closest('[data-type]'), u = e.target.closest('[data-unit]');
     const press = (sel, on) => $$(sel).forEach((x) => x.setAttribute('aria-pressed', x === on));
-    if (y || u) { if (y) { st.type = y.dataset.type; press('[data-type]', y); } else { st.unit = u.dataset.unit; press('[data-unit]', u); } try { localStorage.setItem('owlscan:chart', JSON.stringify({ type: st.type, unit: st.unit })); } catch { /* private mode */ } if (chart) plot(true); }
+    if (y || u) { if (y) { st.type = y.dataset.type; press('[data-type]', y); } else { st.unit = u.dataset.unit; press('[data-unit]', u); } try { localStorage.setItem('pumpscreener:chart', JSON.stringify({ type: st.type, unit: st.unit })); } catch { /* private mode */ } if (chart) plot(true); }
     if (f) { st.frame = f.dataset.frame; $$('[data-frame]').forEach((x) => x.setAttribute('aria-pressed', x === f)); draw(true); }
     if (w) { st.win = w.dataset.win; $$('[data-win]').forEach((x) => x.setAttribute('aria-pressed', x === w)); paint(); }
     if (b) { st.tab = b.dataset.tab; $$('[data-tab]').forEach((x) => x.setAttribute('aria-selected', x === b)); tab(true); }

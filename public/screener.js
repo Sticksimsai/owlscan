@@ -21,7 +21,7 @@ export async function coins(el, ctx) {
   if (!WIN[st.window]) st.window = 'h24';
   const view = () => (st.show === 'graduated' ? 'graduated' : st.sort);
   const seg = (label, attr, list, on) => `<div class="seg" role="group" aria-label="${label}">${Object.entries(list).map(([k, l]) => `<button data-${attr}="${k}" aria-pressed="${k === on}">${l}</button>`).join('')}</div>`;
-  el.innerHTML = `<div class="head"><div><h1>Coins launched on Owlscan</h1><p>Every one goes live with its picture, banner and links in place.</p></div></div>
+  el.innerHTML = `<div class="head"><div><h1>Coins launched on PumpScreener</h1><p>Every one goes live with its picture, banner and links in place.</p></div></div>
   <div class="sum" id="sum"></div><section id="here"></section>
   <div id="list"><div class="bar">${seg('View', 'view', VIEWS, view())}${seg('Time window', 'win', WIN, st.window)}</div>
   <div class="scroll"><table><thead id="th"></thead><tbody id="tb"><tr><td colspan="10" style="padding:0">${skeleton(7)}</td></tr></tbody></table></div></div>`;

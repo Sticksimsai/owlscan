@@ -64,7 +64,7 @@ export const spark = (t) => {
 let timer;
 export function toast(text) { const el = $('#toast'); el.textContent = text; el.classList.add('on'); clearTimeout(timer); timer = setTimeout(() => el.classList.remove('on'), 1600); }
 
-const KEY = 'owlscan:watch';
+const KEY = 'pumpscreener:watch';
 let watch; try { watch = new Set(JSON.parse(localStorage.getItem(KEY)) || []); } catch { watch = new Set(); }
 export const watched = () => [...watch];
 export const star = (m) => `<button class="star" data-star="${esc(m)}" aria-pressed="${watch.has(m)}" aria-label="Watch this token">${watch.has(m) ? '★' : '☆'}</button>`;

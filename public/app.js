@@ -18,7 +18,7 @@ async function render() {
   const hit = ROUTES.map(([re, fn, name]) => [location.pathname.match(re), fn, name]).find(([m]) => m);
   $$('header nav a').forEach((a) => (a.pathname === location.pathname ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   if (!hit) { main.innerHTML = msg('Page not found', 'Check the address, or search for a coin above.'); return; }
-  document.title = `${hit[2]} | Owlscan`;
+  document.title = `${hit[2]} | PumpScreener`;
   const live = () => id === seq;
   const timers = [];
   // Pages refresh on a timer, but only while the tab is visible.

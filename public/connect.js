@@ -10,7 +10,7 @@ dispatchEvent(new CustomEvent('wallet-standard:app-ready', { detail: { register 
 
 const b64 = (b) => { let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s); };
 const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
-const LAST = 'owlscan:wallet';
+const LAST = 'pumpscreener:wallet';
 
 function choose(list) {
   if (list.length === 1) return list[0];

@@ -5,7 +5,7 @@ export async function walletPage(el, ctx) {
   el.innerHTML = skeleton(10);
   const w = await api(`/api/wallet/${a}`);
   if (!ctx.live()) return;
-  document.title = `${short(a)} | Owlscan`;
+  document.title = `${short(a)} | PumpScreener`;
   const tabs = [['holdings', 'Holdings'], ['transactions', 'Transactions'], ...(w.launches.length ? [['launches', 'Launches']] : [])];
   const st = { tab: 'holdings' }; let txs = [];
   const dl = [['SOL balance', `${compact(w.sol)} SOL`], ['SOL value', usd(w.solValue)], ['Token value', usd(w.total - (w.solValue || 0))], ['Tokens held', count(w.tokenCount)], ['Token accounts', count(w.accounts)], ['Type', { program: 'Program', 'token-account': 'Token account' }[w.kind] || 'Wallet']];
@@ -30,7 +30,7 @@ export async function walletPage(el, ctx) {
     },
     async launches() {
       return table([['Token', 'l'], ['Market cap'], ['Holders'], ['Age']], w.launches.map((t) => ({ ...t, here: true })).map((t) => `<tr data-href="/token/${esc(t.mint)}"><td class="l">${tok(t)}</td><td>${usd(t.mcap)}</td><td>${count(t.holders)}</td><td>${ago(t.createdAt)}</td></tr>`))
-        + `<p class="note" style="border:0">Launches Owlscan has seen recently${w.launches[0].audit.devMints > w.launches.length ? `, out of ${count(w.launches[0].audit.devMints)} in total` : ''}.</p>`;
+        + `<p class="note" style="border:0">Launches PumpScreener has seen recently${w.launches[0].audit.devMints > w.launches.length ? `, out of ${count(w.launches[0].audit.devMints)} in total` : ''}.</p>`;
     },
   };
   let id = 0;

@@ -1,7 +1,7 @@
 import { $, $$, api, esc, msg, usd } from './ui.js';
 import { connect, post, why } from './connect.js';
 
-const KEEP = 'owlscan:draft';
+const KEEP = 'pumpscreener:draft';
 const TEXT = ['name', 'symbol', 'description', 'website', 'twitter', 'telegram', 'discord', 'buy'];
 const ART = { logo: { w: 512, h: 512, label: 'Profile picture', hint: 'Square' }, banner: { w: 1500, h: 500, label: 'Banner', hint: '3:1, wide' } };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -32,9 +32,9 @@ export async function launch(el, ctx) {
   el.innerHTML = `<div class="head"><div><h1>Launch a coin</h1><p>Goes live on Pump.fun with its picture, banner and links already on its page.</p></div></div>
   <div class="cols launch"><form class="box form" id="f" novalidate>
     <fieldset><legend>Look</legend><div class="art">${drop('logo')}${drop('banner')}</div></fieldset>
-    <fieldset><legend>Coin</legend><div class="two">${input('name', 'Name', 'Night Owl', 'maxlength="32" required')}${input('symbol', 'Ticker', 'OWL', 'maxlength="11" required autocapitalize="characters"')}</div>
+    <fieldset><legend>Coin</legend><div class="two">${input('name', 'Name', 'Paper Lantern', 'maxlength="32" required')}${input('symbol', 'Ticker', 'LAMP', 'maxlength="11" required autocapitalize="characters"')}</div>
       <label>Description<textarea name="description" maxlength="280" placeholder="What is this coin about?">${v('description')}</textarea></label></fieldset>
-    <fieldset><legend>Links</legend><div class="two">${input('twitter', 'X', '@handle', 'maxlength="200"')}${input('telegram', 'Telegram', '@group or t.me link', 'maxlength="200"')}${input('website', 'Website', 'Its Owlscan page if left empty', 'maxlength="300"')}${input('discord', 'Discord', 'discord.gg/…', 'maxlength="200"')}</div></fieldset>
+    <fieldset><legend>Links</legend><div class="two">${input('twitter', 'X', '@handle', 'maxlength="200"')}${input('telegram', 'Telegram', '@group or t.me link', 'maxlength="200"')}${input('website', 'Website', 'Its PumpScreener page if left empty', 'maxlength="300"')}${input('discord', 'Discord', 'discord.gg/…', 'maxlength="200"')}</div></fieldset>
     <fieldset><legend>First buy</legend><div class="buy"><div class="seg" role="group" aria-label="First buy amount">${['', '0.5', '1', '2'].map((n) => `<button type="button" data-buy="${n}">${n ? `${n} SOL` : 'None'}</button>`).join('')}</div><label class="inline"><input name="buy" inputmode="decimal" value="${v('buy')}" placeholder="Custom" aria-label="Custom first buy in SOL"><span>SOL</span></label></div>
       <p class="dim small">Bought in the same transaction that creates the coin, so nobody gets in before you.</p></fieldset>
   </form>
@@ -100,7 +100,7 @@ export async function launch(el, ctx) {
       tell('dim', 'Checking the launch on Solana');
       let p = await post('/api/launch/prepare', body);
       if (p.setup) {
-        tell('dim', 'One-time setup for first buys on Owlscan. It costs under 0.01 SOL, separate from the launch, and nobody has to do it again. Approve it in your wallet');
+        tell('dim', 'One-time setup for first buys on PumpScreener. It costs under 0.01 SOL, separate from the launch, and nobody has to do it again. Approve it in your wallet');
         await post('/api/launch/submit', { id: p.setup.id, tx: await w.signTx(p.setup.tx) });
         tell('dim', 'Setting up'); body.table = p.setup.table; p = null;
         for (let i = 0; i < 25 && !p; i++) { await wait(1500); try { p = await post('/api/launch/prepare', body); } catch (e) { if (e.status !== 425) throw e; } }

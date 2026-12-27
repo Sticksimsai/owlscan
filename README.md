@@ -1,4 +1,4 @@
-# Owlscan
+# PumpScreener
 
 Launch a Solana coin with its picture, banner and links already in place, then follow it live. Only coins launched here are listed.
 
@@ -27,10 +27,10 @@ Optional:
 
 | Variable | Use |
 |---|---|
-| `PUBLIC_URL` | The site's address, such as `https://owlscan.app`. It goes into every coin's metadata permanently, so set it before the first launch and keep that domain. |
+| `PUBLIC_URL` | The site's address, such as `https://yourdomain.com`. It goes into every coin's metadata permanently, so set it before the first launch and keep that domain. |
 | `LAUNCH_PRICE_USD` | Defaults to 100. |
 | `JUPITER_API_KEY` | Higher limits on the market feed. |
-| `MIRROR_URL` | Another Owlscan to sync profiles from. |
+| `MIRROR_URL` | Another PumpScreener to sync profiles from. |
 | `ADMIN_TOKEN` | Lets you hide a coin: `POST /v1/admin/hide` with `{ "mint": "…" }`. |
 
 ## API
