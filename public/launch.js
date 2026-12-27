@@ -2,7 +2,7 @@ import { $, api, esc } from './ui.js';
 import { connect, post, why } from './connect.js';
 
 const KEEP = 'pumpscreener:draft';
-const TEXT = ['name', 'symbol', 'description', 'website', 'twitter', 'telegram', 'discord'];
+const TEXT = ['name', 'symbol', 'description', 'twitter'];
 const ART = { logo: { w: 512, h: 512, label: 'Profile picture', hint: 'Square' }, banner: { w: 1500, h: 500, label: 'Banner', hint: '3:1, wide' } };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const sol = (n) => (n == null ? '–' : `${n.toFixed(n < 1 ? 4 : 3)} SOL`);
@@ -29,12 +29,13 @@ export async function launch(el, ctx) {
   const v = (k) => esc(draft[k] || '');
   const input = (k, label, ph, extra = '') => `<label>${label}<input name="${k}" value="${v(k)}" placeholder="${ph}" ${extra}></label>`;
   const drop = (k) => `<div class="drop ${k}" data-drop="${k}"><input type="file" id="f-${k}" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="${ART[k].label}"><label for="f-${k}"><b>${ART[k].label}</b><span>${ART[k].hint}${k === 'banner' ? ', optional' : ''}</span></label></div>`;
-  el.innerHTML = `<div class="head"><div><h1>Launch a coin</h1><p>Goes live on Pump.fun, paired with PUMP, with its picture, banner and links already on its page.</p></div></div>
+  el.innerHTML = `<div class="head"><div><h1>Launch a coin</h1><p>It costs $100, which keeps slop launches out. The money goes to people who lose.</p></div></div>
   <div class="cols launch"><form class="box form" id="f" novalidate>
     <fieldset><legend>Look</legend><div class="art">${drop('logo')}${drop('banner')}</div></fieldset>
-    <fieldset><legend>Coin</legend><div class="two">${input('name', 'Name', 'Paper Lantern', 'maxlength="32" required')}${input('symbol', 'Ticker', 'LAMP', 'maxlength="11" required autocapitalize="characters"')}</div>
+    <fieldset><legend>Coin</legend><div class="two">${input('name', 'Name', 'PVE', 'maxlength="32" required')}${input('symbol', 'Ticker', 'PVE', 'maxlength="11" required autocapitalize="characters"')}</div>
       <label>Description<textarea name="description" maxlength="280" placeholder="What is this coin about?">${v('description')}</textarea></label></fieldset>
-    <fieldset><legend>Links</legend><div class="two">${input('twitter', 'X', '@handle', 'maxlength="200"')}${input('telegram', 'Telegram', '@group or t.me link', 'maxlength="200"')}${input('website', 'Website', 'Its PumpScreener page if left empty', 'maxlength="300"')}${input('discord', 'Discord', 'discord.gg/…', 'maxlength="200"')}</div></fieldset>
+    <fieldset><legend>Links</legend><div class="two">${input('twitter', 'X', '@handle', 'maxlength="200"')}<label>Website<span class="locked"><svg width="12" height="14" viewBox="0 0 6 7" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><path d="M1 0h4v3h1v4H0V3h1zM2 1v2h2V1z" fill-rule="evenodd"/></svg>Its page here</span></label></div>
+      <p class="dim small">Every coin’s website is locked to its PumpScreener page, so nobody can point buyers somewhere else.</p></fieldset>
   </form>
   <aside><section class="box preview" aria-label="Preview"><div class="cover" id="p-banner"></div><div class="who"><span class="ic big" id="p-logo">?</span><div><b id="p-name">Your coin</b><span class="dim" id="p-symbol">$TICKER</span></div></div><p id="p-desc" class="dim"></p><div class="row" id="p-links"></div></section>
   <section class="box pay"><dl id="cost"></dl><button class="btn go" id="go" disabled>Launch</button><p class="say" id="say" role="status"></p><p class="dim small">All $${cost.usd} goes to the <a class="lnk" href="/treasury">treasury</a>, which shares money back with people who lose. If the launch fails, it isn’t taken.</p></section></aside></div>`;
@@ -47,7 +48,7 @@ export async function launch(el, ctx) {
     $('#p-name').textContent = d.name || 'Your coin';
     $('#p-symbol').textContent = `$${(d.symbol.replace(/^\$/, '') || 'TICKER').toUpperCase()}`;
     $('#p-desc').textContent = d.description;
-    $('#p-links').innerHTML = [['website', 'Website'], ['twitter', 'X'], ['telegram', 'Telegram'], ['discord', 'Discord']].filter(([k]) => d[k] || k === 'website').map(([, l]) => `<span class="tag">${l}</span>`).join('');
+    $('#p-links').innerHTML = `<span class="tag">Website</span>${d.twitter ? '<span class="tag">X</span>' : ''}`;
     for (const [k, id] of [['logo', '#p-logo'], ['banner', '#p-banner']]) {
       $(id).style.backgroundImage = art[k] ? `url(${art[k].url})` : ''; $(id).classList.toggle('has', !!art[k]);
       const box = $(`[data-drop=${k}]`); box.style.backgroundImage = art[k] ? `url(${art[k].url})` : ''; box.classList.toggle('has', !!art[k]);

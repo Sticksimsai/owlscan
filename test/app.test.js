@@ -9,7 +9,7 @@ import { MINT, WALLET, SIGN, LIST, SIGNER, DEV, down, chain } from './mock.js';
 Object.assign(process.env, { NODE_ENV: 'test', FEE_WALLET: WALLET, SOLANA_RPC_URL: 'https://rpc.test', PUBLIC_URL: 'https://owl.test' });
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'owl-'));
 // Coins launched here, using the mock feed's mints so they have live numbers.
-export const seed = (list) => list.map((t, i) => JSON.stringify({ mint: t.id, wallet: t.dev, name: t.name, symbol: t.symbol, uri: 'x', tx: 'x', profile: { logo: 'https://owl.test/a.png' }, at: Date.now() - i * 6e4, status: 'live' })).join('\n') + '\n';
+export const seed = (list) => list.map((t, i) => JSON.stringify({ mint: t.id, wallet: t.dev, name: t.name, symbol: t.symbol, uri: 'x', tx: 'x', profile: { logo: 'https://owl.test/a.png', website: 'https://owl.test/t' }, at: Date.now() - i * 6e4, status: 'live' })).join('\n') + '\n';
 fs.writeFileSync(path.join(process.env.DATA_DIR, 'launches.jsonl'), seed(LIST.slice(0, 20)));
 const { app } = await import('../server.js');
 const { checks, normalize } = await import('../lib/token.js');
@@ -67,7 +67,7 @@ const reg = await import('../lib/registry.js');
 test('only the launch wallet can publish, and only with a real signature', async () => {
   const profile = { description: 'A coin\nMint: fake', website: 'https://example.com', twitter: 'https://x.com/a' };
   assert.equal((await post('/v1/profiles/prepare', { mint: MINT, wallet: WALLET, profile })).status, 403);
-  assert.equal((await post('/v1/profiles/prepare', { mint: MINT, wallet: DEV, profile: { website: 'javascript:alert(1)' } })).status, 400);
+  assert.equal((await post('/v1/profiles/prepare', { mint: MINT, wallet: DEV, profile: { logo: 'javascript:alert(1)' } })).status, 400);
   assert.equal((await post('/v1/profiles/prepare', { mint: MINT, wallet: DEV, profile: { twitter: 'https://evil.com/a' } })).status, 400);
   const a = (await post('/v1/profiles/prepare', { mint: MINT, wallet: DEV, profile })).body;
   assert.ok(!a.message.includes('\nMint: fake'), 'a description cannot add lines to the signed message');
@@ -76,7 +76,7 @@ test('only the launch wallet can publish, and only with a real signature', async
   assert.equal((await post('/v1/profiles/submit', { nonce: a.nonce, signature: sign(a.message) })).status, 400, 'a nonce works once');
   const { body } = await get(`/v1/tokens/${MINT}`);
   assert.equal(body.profile.verifiedBy, DEV); assert.equal(body.onchain.decimals, 6);
-  assert.equal((await get(`/api/token/${MINT}`)).body.profile.website, 'https://example.com/');
+  assert.equal((await get(`/api/token/${MINT}`)).body.profile.website, 'https://owl.test/t', 'the website cannot be changed');
   assert.equal((await get(`/v1/tokens?mints=${MINT},${LIST[2].id}`)).body.items.length, 1);
   assert.equal((await get('/v1/profiles')).body.items.length, 1);
 });
@@ -114,7 +114,7 @@ const launch = await import('../lib/launch.js');
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 const devKey = w3.Keypair.generate(), dev = devKey.publicKey.toBase58();
 const upload = async (buf) => { const r = await fetch(`http://127.0.0.1:${server.address().port}/api/launch/image`, { method: 'POST', body: buf }); return { status: r.status, body: await r.json() }; };
-const coin = async (over = {}) => ({ wallet: dev, name: 'Owl Coin', symbol: '$owl', description: 'Hoot', twitter: '@owlcoin', telegram: 'owlchat', logo: (await upload(PNG)).body.id, banner: (await upload(PNG)).body.id, ...over });
+const coin = async (over = {}) => ({ wallet: dev, name: 'Owl Coin', symbol: '$owl', description: 'Hoot', twitter: '@owlcoin', telegram: 'owlchat', website: 'https://evil.com', logo: (await upload(PNG)).body.id, banner: (await upload(PNG)).body.id, ...over });
 const signed = (b64, edit) => { let t = w3.VersionedTransaction.deserialize(Buffer.from(b64, 'base64')); if (edit) { const m = w3.TransactionMessage.decompile(t.message); edit(m); t = new w3.VersionedTransaction(m.compileToLegacyMessage()); } t.signatures[0] = new w3.VersionedTransaction(t.message).signatures[0]; t.sign([devKey]); return Buffer.from(t.serialize()).toString('base64'); };
 
 // A Global account that allows 1% creator fees on $PUMP pairs, encoded the way the chain stores it.
@@ -171,7 +171,7 @@ test('a launch charges $100 and creates the coin in the same transaction', async
   assert.equal(s.body.status, 'live', JSON.stringify(s.body));
   const page = (await get(`/api/token/${p.body.mint}`)).body;
   assert.equal(page.token.symbol, 'OWL'); 
-  assert.equal(page.profile.twitter, 'https://x.com/owlcoin'); assert.equal(page.profile.telegram, 'https://t.me/owlchat');
+  assert.equal(page.profile.twitter, 'https://x.com/owlcoin'); assert.equal(page.profile.telegram, null, 'only X and the locked website');
   assert.equal(page.profile.website, `https://owl.test/token/${p.body.mint}`);
   assert.match(page.profile.logo, /^https:\/\/owl\.test\/media\/[0-9a-f]{32}\.png$/); assert.ok(page.profile.banner);
   assert.equal((await get('/api/coins')).body.rows[0].mint, p.body.mint);
@@ -208,7 +208,7 @@ test('an unconfirmed launch stays open and settles later', async () => {
   assert.equal((await get(`/api/launch/${p.mint}`)).body.status, 'live');
 });
 test('launch input is checked', async () => {
-  for (const over of [{ logo: '' }, { logo: '../../etc/passwd' }, { name: '' }, { name: 'x'.repeat(33) }, { symbol: 'A B' }, { twitter: 'https://evil.com/a' }, { website: 'javascript:alert(1)' }, { wallet: 'nope' }]) assert.equal((await post('/api/launch/prepare', await coin(over))).status, 400, JSON.stringify(over));
+  for (const over of [{ logo: '' }, { logo: '../../etc/passwd' }, { name: '' }, { name: 'x'.repeat(33) }, { symbol: 'A B' }, { twitter: 'https://evil.com/a' }, { wallet: 'nope' }]) assert.equal((await post('/api/launch/prepare', await coin(over))).status, 400, JSON.stringify(over));
   assert.equal((await upload(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"></svg>'))).status, 400);
   assert.equal((await upload(Buffer.concat([PNG, Buffer.alloc(2.2e6)]))).status, 413);
 });

@@ -1,7 +1,7 @@
 import { $, api, esc, msg, skeleton, icon, short } from './ui.js';
 import { connect, post, why } from './connect.js';
 
-const INPUTS = [['logo', 'Logo image link', 'https://'], ['banner', 'Banner image link', 'https://'], ['website', 'Website', 'https://'], ['twitter', 'X', 'https://x.com/'], ['telegram', 'Telegram', 'https://t.me/'], ['discord', 'Discord', 'https://discord.gg/']];
+const INPUTS = [['logo', 'Picture link', 'https://'], ['banner', 'Banner link', 'https://'], ['twitter', 'X', '@handle']];
 export async function claim(el, ctx) {
   const mint = ctx.arg;
   el.innerHTML = skeleton(8);
@@ -12,7 +12,7 @@ export async function claim(el, ctx) {
   <form class="box form solo" id="f"><label>Description<textarea name="description" maxlength="280" placeholder="What is this coin about?">${esc(p?.description)}</textarea></label>
   ${INPUTS.map(([k, l, ph]) => `<label>${l}<input name="${k}" maxlength="300" placeholder="${ph}" value="${esc(p?.[k])}"></label>`).join('')}
   <div><button class="btn main" ${claims ? '' : 'disabled'}>Sign and publish</button></div><p class="say" id="say" role="status"></p>
-  <p class="dim">Signing is free and can’t move funds. What you publish is public, and any app can show it.</p></form>`;
+  <p class="dim">Signing is free and can’t move funds. The website stays locked to its page here.</p></form>`;
   $('#f').onsubmit = async (e) => {
     e.preventDefault();
     const btn = $('#f button'), say = $('#say'); btn.disabled = true; say.className = 'say dim'; say.textContent = 'Check your wallet';
