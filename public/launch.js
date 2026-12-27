@@ -33,7 +33,7 @@ export async function launch(el, ctx) {
   if (draft.symbol) draft.symbol = draft.symbol.replace(/^\$+/, '');
   const v = (k) => esc(draft[k] || '');
   const file = (k) => `<input type="file" id="f-${k}" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="${ART[k].label}">`;
-  el.innerHTML = `<div class="mint"><div class="head"><div><h1>Launch a coin</h1><p>Fill in your coin’s page, then launch it on Pump.fun for $100.</p></div></div>
+  el.innerHTML = `<div class="mint"><div class="head"><div><h1>Launch a coin</h1><p>Fill in your coin’s page, then launch it on Pump.fun for $100. <a class="lnk" href="/example">See an example</a></p></div></div>
   <div class="cols launch"><form class="box sheet" id="f" novalidate>
     <div class="drop banner" data-drop="banner">${file('banner')}<label for="f-banner"><span class="cta">${PLUS}<b>Add a banner</b></span><span class="spec">1500 × 500, optional</span><span class="swap">Change banner</span></label><button type="button" class="off" id="unbanner" hidden>Remove</button></div>
     <div class="idrow"><div class="drop logo" data-drop="logo">${file('logo')}<label for="f-logo"><span class="cta">${PLUS}<b>Picture</b></span><span class="swap">Change</span></label></div>

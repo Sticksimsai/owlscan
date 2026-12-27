@@ -378,3 +378,29 @@ test('the X box takes a handle or a post link', () => {
   for (const v of ['', 'https://evil.com/x.com/pve', 'https://x.com.evil.com/pve', 'https://x.com@evil.com/pve', 'javascript:alert(1)', 'x.com/home', 'x.com/search?q=a', 'x.com/pve/status/abc', 'x.com/', 'two words']) assert.equal(url(v), null, v);
   for (const v of ['@pve', 'https://x.com/pve/status/12']) assert.equal(url(url(v)), url(v), 'saving twice changes nothing');
 });
+
+test('small charts end on the live price and never invent the past', async () => {
+  const { trail } = await import('../lib/market.js');
+  const w = (change) => ({ change }), now = 1e12, t = { mint: 'x', price: 2, stats: { m5: w(0), h1: w(null), h6: w(-50), h24: w(100) } };
+  assert.deepEqual(trail(t, [], now), [[1440, 1], [360, 4], [5, 2], [0, 2]]);
+  assert.deepEqual(trail(t, [[now - 30 * 60_000, 1.5]], now), [[1440, 1], [360, 4], [30, 1.5], [0, 2]], 'prices we saw ourselves replace the estimates');
+  assert.deepEqual(trail({ ...t, createdAt: now - 90 * 60_000 }, [], now), [[90, 1], [5, 2], [0, 2]], 'nothing from before the launch');
+  assert.deepEqual(trail({ ...t, createdAt: now - 3 * 60_000 }, [], now), [[3, 1], [0, 2]]);
+  assert.deepEqual(trail({ ...t, price: null }, [], now), []);
+});
+test('top movers are the biggest climbers that actually traded', async () => {
+  const { movers, rows } = (await get('/api/coins?window=h1')).body;
+  assert.ok(movers.length <= 3); assert.ok(movers.every((m, i) => m.stats.h1.volume > 0 && (!i || movers[i - 1].stats.h1.change >= m.stats.h1.change)));
+  const best = Math.max(...rows.filter((r) => r.stats.h1.volume > 0).map((r) => r.stats.h1.change ?? -Infinity));
+  if (movers.length) assert.equal(movers[0].stats.h1.change, best);
+});
+test('example coins agree with their own numbers and link nowhere real', async () => {
+  const { exampleCoins, exampleApi } = await import('../public/example.js');
+  for (const t of exampleCoins({}).rows) {
+    assert.ok(t.example && t.mint.startsWith('example-') && !Object.keys(t.links).length);
+    const api = exampleApi(t.example), base = `/api/token/${t.mint}`;
+    for (const f of ['1m', '5m', '1h', '1d']) { const c = await api(`${base}/candles?frame=${f}`); assert.ok(Math.abs(c.at(-1).close / t.price - 1) < 1e-9, `${t.symbol} ${f}`); assert.ok(c.every((x, i) => x.high >= x.low && x.time * 1000 <= Date.now() && (!i || x.time > c[i - 1].time)), `${t.symbol} ${f}`); }
+    const h = await api(`${base}/holders`); assert.ok(Math.abs(h.rows.slice(1).reduce((a, r) => a + r.pct, 0) - h.top10) < 0.01, t.symbol);
+  }
+  assert.equal(exampleApi('nope'), null);
+});

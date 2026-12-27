@@ -44,29 +44,31 @@ document.addEventListener('error', (e) => {
   if (el.tagName !== 'IMG' || !el.classList.contains('ic')) return;
   const s = document.createElement('span'); s.className = el.className; s.textContent = el.dataset.ch; el.replaceWith(s);
 }, true);
-export const copyBtn = (a) => `<button class="addr" data-copy="${esc(a)}" title="Copy ${esc(a)}">${short(a)}</button>`;
-export const wallet = (a, label) => (a ? `<a class="lnk" href="/wallet/${esc(a)}" title="${esc(a)}">${esc(label || short(a))}</a>` : '–');
-export const txLink = (s) => `<a class="lnk" href="/tx/${esc(s)}">${esc(s.slice(0, 6))}…</a>`;
+export const copyBtn = (a) => (!real(a) ? '<span class="dim">Example</span>' : `<button class="addr" data-copy="${esc(a)}" title="Copy ${esc(a)}">${short(a)}</button>`);
+const real = (a) => /^\w{32,90}$/.test(a || ''); // example pages use plain names instead of addresses
+export const wallet = (a, label) => (a && !real(a) ? esc(label || a) : a ? `<a class="lnk" href="/wallet/${esc(a)}" title="${esc(a)}">${esc(label || short(a))}</a>` : '–');
+export const txLink = (s) => (!s ? '–' : `<a class="lnk" href="/tx/${esc(s)}">${esc(s.slice(0, 6))}…</a>`);
 export const ext = (u, label) => (u ? `<a class="lnk" href="${esc(u)}" target="_blank" rel="noopener nofollow">${label}</a>` : '');
 export const msg = (title, body = '', retry = false) => `<div class="msg"><b>${esc(title)}</b>${esc(body)}${retry ? '<br><button class="btn" data-retry>Try again</button>' : ''}</div>`;
 export const skeleton = (n = 8) => `<div style="padding:16px;display:grid;gap:20px">${'<div class="sk"></div>'.repeat(n)}</div>`;
 export const flags = (t) => (t.flags ? `<span class="tag bad" title="${esc(t.checks.filter((c) => c.level === 'bad').map((c) => c.label).join('\n'))}">${t.flags} flag${t.flags > 1 ? 's' : ''}</span>` : t.verified ? '<span class="tag ok">Verified</span>' : '');
-// Price now and 5m, 1h, 6h and 24h ago, worked back from the change over each window.
-export const spark = (t) => {
-  if (!t.price) return '';
-  const pts = [['h24', 24], ['h6', 6], ['h1', 1], ['m5', 1 / 12]].filter(([w]) => t.stats[w].change != null && t.stats[w].change > -100).map(([w, h]) => [h, 1 / (1 + t.stats[w].change / 100)]);
-  if (pts.length < 2) return '';
-  pts.push([0, 1]);
-  const ys = pts.map((p) => p[1]), lo = Math.min(...ys), hi = Math.max(...ys), far = Math.sqrt(pts[0][0]);
-  const d = pts.map(([h, y]) => `${(2 + 84 * (1 - Math.sqrt(h) / far)).toFixed(1)},${(26 - 22 * ((y - lo) / (hi - lo || 1))).toFixed(1)}`).join(' ');
-  return `<svg class="spark ${ys[0] <= 1 ? 'up' : 'down'}" width="88" height="30" viewBox="0 0 88 30" role="img" aria-label="Trend over 24 hours"><polyline points="${d}" fill="none" stroke="currentColor" stroke-width="1.600" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
-};
+// A small area chart that fills its box. Points are [minutes ago, price].
+let gid = 0;
+export function area(points, label = 'Price over 24 hours') {
+  if (!points || points.length < 2) return '';
+  const far = points[0][0] || 1, ys = points.map((p) => p[1]), lo = Math.min(...ys), hi = Math.max(...ys), id = `a${++gid}`;
+  // With only a few points, spread the recent ones out so they don't bunch up at the edge.
+  const x = points.length < 12 ? (m) => 1 - Math.sqrt(m / far) : (m) => 1 - m / far;
+  const d = points.map(([m, y]) => `${(100 * x(m)).toFixed(2)},${(94 - 86 * ((y - lo) / (hi - lo || 1))).toFixed(2)}`).join(' ');
+  return `<svg class="area ${ys.at(-1) >= ys[0] ? 'up' : 'down'}" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="${esc(label)}"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".28"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs><polygon points="0,100 ${d} 100,100" fill="url(#${id})"/><polyline points="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
+}
 let timer;
 export function toast(text) { const el = $('#toast'); el.textContent = text; el.classList.add('on'); clearTimeout(timer); timer = setTimeout(() => el.classList.remove('on'), 1600); }
 
 const KEY = 'pumpscreener:watch';
 let watch; try { watch = new Set(JSON.parse(localStorage.getItem(KEY)) || []); } catch { watch = new Set(); }
 export const watched = () => [...watch];
+export const link = (t) => (t.example ? `/example/${t.example}` : `/token/${t.mint}`);
 export const star = (m) => `<button class="star" data-star="${esc(m)}" aria-pressed="${watch.has(m)}" aria-label="Watch this token">${watch.has(m) ? '★' : '☆'}</button>`;
 export function toggleWatch(m) {
   watch.has(m) ? watch.delete(m) : watch.add(m);
