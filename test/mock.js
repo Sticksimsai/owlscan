@@ -67,6 +67,6 @@ globalThis.fetch = (real => async (url, opt) => {
     else if (u.pathname.includes('ohlcv')) { const r = rnd(5); let p = 0.00004; const step = 3600; out = { data: { attributes: { ohlcv_list: Array.from({ length: 220 }, (_, i) => { const o = p; p *= 1 + (r() - 0.48) * 0.12; return [1798281000 - (220 - i) * step, o, Math.max(o, p) * 1.02, Math.min(o, p) * 0.98, p, r() * 9000]; }).reverse() } } }; }
     else out = { data: Array.from({ length: 30 }, (_, i) => ({ attributes: { block_timestamp: new Date(Date.now() - i * 22e3).toISOString(), tx_hash: id(600 + i, 88), tx_from_address: i === 4 ? LIST[1].dev : id(3600 + i), from_token_address: i % 3 ? 'So11111111111111111111111111111111111111112' : MINT, to_token_address: i % 3 ? MINT : 'So1', from_token_amount: '2.5', to_token_amount: '90210', price_from_in_usd: '0.00004', price_to_in_usd: '0.00004', volume_in_usd: String(20 + i * 13) } })) };
   }
-  else out = { jsonrpc: '2.0', id: '1', result: rpc(JSON.parse(opt.body)) };
+  else out = { jsonrpc: '2.0', id: 1, result: rpc(JSON.parse(opt.body)) };
   return new Response(JSON.stringify(out), { headers: { 'content-type': 'application/json' } });
 })(globalThis.fetch);

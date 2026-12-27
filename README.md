@@ -17,13 +17,6 @@ The very first launch also creates a small lookup table (one extra signature). I
 - Weeks close on Monday 00:00 UTC. Half the treasury is shared between wallets that ended the week down, by loss size, never more than the loss, nothing under $1.
 - **You send them.** After a week closes, open `/payouts`, check the list, connect the treasury wallet and approve. The treasury's key is never on the server. A refund is written down before it is sent, so nobody is paid twice.
 
-## After graduation
-
-- The on-chain 50/50 split never changes. Only what the treasury does with its half does.
-- Fees paid out to the treasury before a coin's PumpSwap pool opens go to refunds. Fees paid out after are set aside for that coin's pool (`fees.jsonl`, `graduated.jsonl`) and kept out of the refund pot.
-- On `/payouts`, press **Add to pool**. One transaction buys the coin with about half, adds both sides to the pool and burns the pool tokens. It can't be undone. Top-ups are capped at 5% of the pool and refused if the price moves more than 2% (`lib/liquidity.js`, `liquidity.jsonl`).
-- Fees only reach the treasury when someone presses **Pay out fees** on the coin's page.
-
 Known limit: someone can fake a loss by trading between two of their own wallets. Look at the biggest wallets before you approve.
 
 ## Turn launches on

@@ -48,7 +48,7 @@ export async function launch(el, ctx) {
     </div>
   </form>
   <aside><section class="box pay till"><div class="fee"><span class="dim">Launch fee</span><b>$${cost.usd}</b><span class="dim" id="sol"></span></div>
-    <div class="cut"><p><span>Creator fee</span><b>1% of trades</b></p><div class="half" aria-hidden="true"><i></i><i></i></div><p class="small"><span><b>0.5%</b> to you, in PUMP</span><span><b>0.5%</b> to the treasury</span></p><p class="dim small" style="display:block">The treasury’s half pays refunds until your coin graduates. After that it goes into your coin’s own pool.</p></div>
+    <div class="cut"><p><span>Creator fee</span><b>1% of trades</b></p><div class="half" aria-hidden="true"><i></i><i></i></div><p class="small"><span><b>0.5%</b> to you, in PUMP</span><span><b>0.5%</b> to the treasury</span></p></div>
     <div class="dev" id="dev" hidden><label for="devpct"><span>Dev buy</span><output id="devout"></output></label><input type="range" id="devpct" min="0" max="3" step="0.1" value="0" aria-describedby="devsay"><p class="small dim" id="devsay"></p></div>
     <ul class="need" id="need"></ul>
     <button class="btn go" id="go" disabled>Launch</button><div class="run" id="run" aria-hidden="true" hidden>${'<i></i>'.repeat(4)}</div><p class="say" id="say" role="status"></p>
