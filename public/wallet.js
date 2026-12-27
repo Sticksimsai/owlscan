@@ -8,7 +8,7 @@ export async function walletPage(el, ctx) {
   document.title = `${short(a)} | PumpScreener`;
   const tabs = [['holdings', 'Holdings'], ['transactions', 'Transactions'], ...(w.launches.length ? [['launches', 'Launches']] : [])];
   const st = { tab: 'holdings' }; let txs = [];
-  const dl = [['SOL balance', `${compact(w.sol)} SOL`], ['SOL value', usd(w.solValue)], ['Token value', usd(w.total - (w.solValue || 0))], ['Tokens held', count(w.tokenCount)], ['Token accounts', count(w.accounts)], ['Type', { program: 'Program', 'token-account': 'Token account' }[w.kind] || 'Wallet']];
+  const dl = [['SOL balance', `${compact(w.sol)} SOL`], ['SOL value', usd(w.solValue)], ['Token value', usd(w.total == null ? null : w.total - (w.solValue || 0))], ['Tokens held', count(w.tokenCount)], ['Token accounts', count(w.accounts)], ['Type', { program: 'Program', 'token-account': 'Token account' }[w.kind] || 'Wallet']];
   const parts = [['SOL', w.solValue || 0], ...w.tokens.slice(0, 4).filter((t) => t.value > w.total * 0.001).map((t) => [t.symbol || short(t.mint), t.value])];
   const other = w.total - parts.reduce((n, p) => n + p[1], 0); if (other > w.total * 0.001) parts.push(['Other', other]);
   const C = ['#4ade80', '#338ced', '#d28e05', '#c56dd8', '#f87171', '#55554f'];
@@ -30,7 +30,7 @@ export async function walletPage(el, ctx) {
     },
     async launches() {
       return table([['Token', 'l'], ['Market cap'], ['Holders'], ['Age']], w.launches.map((t) => ({ ...t, here: true })).map((t) => `<tr data-href="/token/${esc(t.mint)}"><td class="l">${tok(t)}</td><td>${usd(t.mcap)}</td><td>${count(t.holders)}</td><td>${ago(t.createdAt)}</td></tr>`))
-        + `<p class="note" style="border:0">Launches PumpScreener has seen recently${w.launches[0].audit.devMints > w.launches.length ? `, out of ${count(w.launches[0].audit.devMints)} in total` : ''}.</p>`;
+        + `<p class="note" style="border:0">Coins this wallet launched on PumpScreener${w.launches[0].audit.devMints > w.launches.length ? `, out of ${count(w.launches[0].audit.devMints)} in total` : ''}.</p>`;
     },
   };
   let id = 0;

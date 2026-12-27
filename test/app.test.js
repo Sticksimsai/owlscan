@@ -454,15 +454,40 @@ test('top movers are the biggest climbers that actually traded', async () => {
   const best = Math.max(...rows.filter((r) => r.stats.h1.volume > 0).map((r) => r.stats.h1.change ?? -Infinity));
   if (movers.length) assert.equal(movers[0].stats.h1.change, best);
 });
-test('example coins agree with their own numbers and link nowhere real', async () => {
-  const { exampleCoins, exampleApi } = await import('../public/example.js');
-  for (const t of exampleCoins({}).rows) {
-    assert.ok(t.example && t.mint.startsWith('example-') && !Object.keys(t.links).length);
-    const api = exampleApi(t.example), base = `/api/token/${t.mint}`;
-    for (const f of ['1m', '5m', '1h', '1d']) { const c = await api(`${base}/candles?frame=${f}`); assert.ok(Math.abs(c.at(-1).close / t.price - 1) < 1e-9, `${t.symbol} ${f}`); assert.ok(c.every((x, i) => x.high >= x.low && x.time * 1000 <= Date.now() && (!i || x.time > c[i - 1].time)), `${t.symbol} ${f}`); }
-    const h = await api(`${base}/holders`); assert.ok(Math.abs(h.rows.slice(1).reduce((a, r) => a + r.pct, 0) - h.top10) < 0.01, t.symbol);
-  }
-  assert.equal(exampleApi('nope'), null);
+test('when the price service says no, launches and the treasury use another one', async () => {
+  const src = await import('../lib/sources.js'), now = Date.now; let skip = 0; Date.now = () => now() + skip;
+  try {
+    const far = 1e11; skip = far; down.add('jup.ag'); assert.deepEqual(await src.usdPrices(), { sol: 61, pump: 0.003 });
+    assert.equal((await get('/api/treasury')).status, 200); assert.equal((await get('/api/launch')).body.solPrice, 61);
+    skip = far + 60_000; down.add('geckoterminal'); assert.deepEqual(await src.usdPrices(), { sol: 62, pump: 0.004 }, 'and a third, using its deepest market');
+    // Nothing answers and the last price is too old to trust: say so plainly.
+    skip = far + 3600_000; down.add('dexscreener'); const r = await get('/api/treasury'); assert.equal(r.status, 502); assert.match(r.body.error, /live data/); assert.ok(!/429|returned/.test(JSON.stringify(r.body)));
+    const p = await post('/api/launch/prepare', { wallet: dev, name: 'A', symbol: 'A', logo: 'x' }); assert.ok(p.status >= 400 && !/429|returned/.test(p.body.error));
+  } finally { down.clear(); Date.now = now; }
+});
+test('a coin the feeds don’t know still has a price, a chart and trades', async () => {
+  const tape = await import('../lib/tape.js'), at = Date.now(), T = (min, side, base, quote, wallet = 'a') => ({ key: `sig${min}|m`, mint: 'm', wallet, side, base, quote, at: at - min * 60_000 });
+  const list = [T(200, 'buy', 1e6, 100), T(30, 'buy', 1e6, 200, 'b'), T(2, 'sell', 5e5, 75)], s = tape.stats(list, 0.01, at), near = (a, b) => assert.ok(Math.abs(a / b - 1) < 1e-9, `${a} ${b}`);
+  near(s.usdPrice, 1.5e-6); near(s.mcap, 1500); near(s.stats1h.priceChange, 50); near(s.stats5m.priceChange, -25); assert.equal(s.stats24h.numTraders, 2); near(s.stats24h.buyVolume, 3);
+  const c = tape.candles(list, 0.01, 60); assert.equal(c.length, 3); assert.ok(c.every((x, i) => x.high >= Math.max(x.open, x.close) && x.low <= Math.min(x.open, x.close) && (!i || x.time > c[i - 1].time)));
+  assert.equal(tape.recent(list, 0.01)[0].side, 'sell'); assert.equal(tape.stats([], 1), null);
+  const rec = launch.live().find((r) => !treasury.tape(r.mint).length && treasury.curveOf(r.mint)), n = treasury._test.trades.length;
+  treasury._test.trades.push(...list.map((t) => ({ ...t, mint: rec.mint }))); down.add('jup.ag'); down.add('geckoterminal');
+  try {
+    const { body } = await get(`/api/token/${rec.mint}`); assert.ok(body.token.price > 0 && body.token.mcap > 0 && body.token.pool, JSON.stringify(body).slice(0, 300));
+    assert.ok((await get(`/api/token/${rec.mint}/candles?pool=${body.token.pool}&frame=1m`)).body.length === 3);
+    assert.equal((await get(`/api/token/${rec.mint}/trades?pool=${body.token.pool}`)).body.length, 3);
+  } finally { down.clear(); treasury._test.trades.length = n; }
+});
+test('a clear refusal from Solana isn’t hidden by asking a backup', async () => {
+  const src = await import('../lib/sources.js'), real = globalThis.fetch; let asked = 0;
+  globalThis.fetch = async () => { asked++; return new Response(JSON.stringify({ error: { code: -32002, message: 'Transaction simulation failed: x' } })); };
+  try { await assert.rejects(src.rpc('sendTransaction', ['x']), /simulation failed/); assert.equal(asked, 1); asked = 0; globalThis.fetch = async () => { asked++; return new Response('{}', { status: 429 }); }; await assert.rejects(src.rpc('getSlot', [])); assert.equal(asked, 3); } finally { globalThis.fetch = real; }
+});
+test('shared links show the coin, safely', async () => {
+  const { page } = await import('../lib/page.js'), r = launch.live()[0]; const name = r.name; r.name = '"><script>x</script>$&';
+  try { const h = page(`/token/${r.mint}`); assert.ok(h.includes('og:title') && !h.includes('<script>x') && h.includes('$&amp;')); } finally { r.name = name; }
+  assert.match(page('/'), /summary_large_image/); assert.match(page('/token/nope'), /og:title" content="PumpScreener"/);
 });
 test('extra links take a name or a link, and nothing off-site', async () => {
   const { LINKS, SOCIAL, readLink } = await import('../public/links.js'), url = (k, v) => readLink(k, v)?.url ?? null;

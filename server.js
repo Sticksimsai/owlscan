@@ -10,6 +10,9 @@ import { v1 } from './lib/v1.js';
 import * as registry from './lib/registry.js';
 import * as launch from './lib/launch.js';
 import * as treasury from './lib/treasury.js';
+import * as tape from './lib/tape.js';
+import { ipOf } from './lib/http.js';
+import { page } from './lib/page.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 export const app = express();
@@ -29,8 +32,8 @@ app.use('/v1', v1);
 const hits = new Map();
 setInterval(() => hits.clear(), 60_000).unref();
 app.use('/api', (req, res, next) => {
-  const n = (hits.get(req.ip) || 0) + 1;
-  hits.set(req.ip, n);
+  const n = (hits.get(ipOf(req)) || 0) + 1;
+  hits.set(ipOf(req), n);
   if (n > 240) return res.status(429).json({ error: 'Too many requests. Wait a minute and try again.' });
   res.set('Cache-Control', 'no-store');
   next();
@@ -75,14 +78,25 @@ route('/api/token/:address', async (req, res) => {
   res.json({ token: market.get(address), pools: pools || [], profile: registry.profile(address), claims: registry.canWrite(), split: launch.enabled() ? await settle(launch.checkSplit(address)) : null, devPct: launch.get(address)?.devPct || null, liquidity: launch.TREASURY ? treasury.liquidity(address) : null, owed: await settle(treasury.creatorOwed(address)) });
 });
 
+const STEP = { '1m': 60, '5m': 300, '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400 };
+// Uses the chart feed, or the coin's own trades from the chain if the feed is empty or down.
+async function orChain(feed, mint, make) {
+  let list = null, error = null;
+  try { list = await feed(); if (list.length) return list; } catch (e) { error = e; }
+  const own = treasury.tape(mint), usd = own.length ? (await settle(src.usdPrices()))?.pump : null;
+  if (usd) return make(own, usd);
+  if (error && error.upstream !== 404) throw error;
+  return [];
+}
 route('/api/token/:address/candles', async (req, res) => {
   const { pool } = req.query;
   if (!ADDRESS.test(pool || '')) return res.json([]);
-  res.json(await src.candles(pool, req.params.address, src.FRAMES[req.query.frame] ? req.query.frame : '15m'));
+  const frame = src.FRAMES[req.query.frame] ? req.query.frame : '15m';
+  res.json(await orChain(() => src.candles(pool, req.params.address, frame), req.params.address, (list, usd) => tape.candles(list, usd, STEP[frame])));
 });
 route('/api/token/:address/trades', async (req, res) => {
   if (!ADDRESS.test(req.query.pool || '')) return res.json([]);
-  res.json(await src.trades(req.query.pool, req.params.address));
+  res.json(await orChain(() => src.trades(req.query.pool, req.params.address), req.params.address, tape.recent));
 });
 route('/api/token/:address/holders', async (req, res) => {
   const { address } = req.params;
@@ -116,7 +130,7 @@ route('/api/wallet/:address', async (req, res) => {
   const solValue = sol != null ? held.sol * sol : null;
   res.json({
     address, kind: kind?.kind || 'wallet', sol: held.sol, solPrice: sol, solValue,
-    total: (solValue || 0) + tokens.reduce((n, t) => n + (t.value || 0), 0),
+    total: solValue == null && held.sol > 0 ? null : (solValue || 0) + tokens.reduce((n, t) => n + (t.value || 0), 0),
     tokenCount: tokens.length, accounts: held.accounts, unpriced: tokens.filter((t) => t.value == null).length, tokens: tokens.slice(0, 200),
     launches: market.byDev(address).slice(0, 50),
   });
@@ -136,13 +150,13 @@ route('/api/tx/:sig', async (req, res) => {
 const tries = new Map();
 setInterval(() => tries.clear(), 10 * 60_000).unref();
 const limit = (name, max) => (req, res, next) => {
-  const k = `${name}:${req.ip}`, n = (tries.get(k) || 0) + 1; tries.set(k, n);
+  const k = `${name}:${ipOf(req)}`, n = (tries.get(k) || 0) + 1; tries.set(k, n);
   return n > (process.env.NODE_ENV === 'test' ? 1e4 : max) ? res.status(429).json({ error: 'That’s a lot of tries. Wait a few minutes and try again.' }) : next();
 };
 const act = (fn) => async (req, res) => {
   try { res.json(await fn(req)); } catch (e) {
     if (!e.status) console.error(req.path, e.message);
-    res.status(e.status || 502).json({ error: e.status ? e.message : 'The Solana network isn’t responding. Nothing was charged. Try again shortly.' });
+    res.status(e.status || 502).json({ error: e.status ? e.message : req.method === 'GET' ? 'We couldn’t reach the live data just now. Try again in a minute.' : 'The Solana network isn’t responding. Nothing was charged. Try again shortly.' });
   }
 };
 app.get('/api/launch', act(async () => ({ open: launch.enabled(), claims: registry.canWrite(), usd: launch.PRICE_USD, ...(await settle(launch.quote()) || { sol: null }), dev: await settle(launch.devQuote()) })));
@@ -172,9 +186,11 @@ app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 app.get('/vendor/charts.js', (req, res) => res.sendFile('node_modules/lightweight-charts/dist/lightweight-charts.standalone.production.mjs', { root, headers: { 'Content-Type': 'text/javascript' }, maxAge: '7d' }));
 for (const f of ['inter', 'inter-tight']) app.get(`/vendor/${f}.woff2`, (req, res) => res.sendFile(`node_modules/@fontsource-variable/${f}/files/${f}-latin-wght-normal.woff2`, { root, maxAge: '365d' }));
 app.use(express.static(path.join(root, 'public'), { index: false, maxAge: 0 }));
-app.get(/.*/, (req, res) => (path.extname(req.path) ? res.status(404).end() : res.sendFile('public/index.html', { root, maxAge: 0 })));
+app.get(/.*/, (req, res) => (path.extname(req.path) ? res.status(404).end() : res.set('Cache-Control', 'no-cache').type('html').send(page(req.path))));
 
 if (process.env.NODE_ENV !== 'test') {
+  // One forgotten error in the background should never take the site down.
+  process.on('unhandledRejection', (e) => console.error('unhandled', e?.message || e));
   market.startLoops();
   launch.startLoops();
   treasury.startLoops();

@@ -46,9 +46,8 @@ document.addEventListener('error', (e) => {
   if (el.tagName !== 'IMG' || !el.classList.contains('ic')) return;
   const s = document.createElement('span'); s.className = el.className; s.textContent = el.dataset.ch; el.replaceWith(s);
 }, true);
-export const copyBtn = (a) => (!real(a) ? '<span class="dim">Example</span>' : `<button class="addr" data-copy="${esc(a)}" title="Copy ${esc(a)}">${short(a)}</button>`);
-const real = (a) => /^\w{32,90}$/.test(a || ''); // example pages use plain names instead of addresses
-export const wallet = (a, label) => (a && !real(a) ? esc(label || a) : a ? `<a class="lnk" href="/wallet/${esc(a)}" title="${esc(a)}">${esc(label || short(a))}</a>` : '–');
+export const copyBtn = (a) => `<button class="addr" data-copy="${esc(a)}" title="Copy ${esc(a)}">${short(a)}</button>`;
+export const wallet = (a, label) => (a ? `<a class="lnk" href="/wallet/${esc(a)}" title="${esc(a)}">${esc(label || short(a))}</a>` : '–');
 export const txLink = (s) => (!s ? '–' : `<a class="lnk" href="/tx/${esc(s)}">${esc(s.slice(0, 6))}…</a>`);
 export const ext = (u, label) => (u ? `<a class="lnk" href="${esc(u)}" target="_blank" rel="noopener nofollow">${label}</a>` : '');
 export const msg = (title, body = '', retry = false) => `<div class="msg"><b>${esc(title)}</b>${esc(body)}${retry ? '<br><button class="btn" data-retry>Try again</button>' : ''}</div>`;
@@ -70,7 +69,7 @@ export function toast(text) { const el = $('#toast'); el.textContent = text; el.
 const KEY = 'pumpscreener:watch';
 let watch; try { watch = new Set(JSON.parse(localStorage.getItem(KEY)) || []); } catch { watch = new Set(); }
 export const watched = () => [...watch];
-export const link = (t) => (t.example ? `/example/${t.example}` : `/token/${t.mint}`);
+export const link = (t) => `/token/${t.mint}`;
 export const star = (m) => `<button class="star" data-star="${esc(m)}" aria-pressed="${watch.has(m)}" aria-label="Watch this token">${watch.has(m) ? '★' : '☆'}</button>`;
 export function toggleWatch(m) {
   watch.has(m) ? watch.delete(m) : watch.add(m);

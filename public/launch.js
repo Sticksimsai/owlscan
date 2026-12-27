@@ -34,7 +34,7 @@ export async function launch(el, ctx) {
   const file = (k) => `<input type="file" id="f-${k}" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="${ART[k].label}">`;
   const EXTRA = SOCIAL.filter((k) => k !== 'twitter');
   const linkBox = (k, off = false) => `<div class="fl" data-link="${k}" ${off ? 'hidden' : ''}><label for="l-${k}">${LINKS[k].name}</label><span class="in">${glyph(k)}<input id="l-${k}" name="${k}" value="${v(k)}" placeholder="${LINKS[k].hint}" maxlength="300" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="s-${k}"><em id="s-${k}" role="status"></em>${k === 'twitter' ? '' : `<button type="button" class="cut1" data-drop1="${k}" aria-label="Remove ${LINKS[k].name}">✕</button>`}</span></div>`;
-  el.innerHTML = `<div class="mint"><div class="head"><div><h1>Launch a coin</h1><p>Fill in your coin’s page, then launch it on Pump.fun for $100. <a class="lnk" href="/example">See an example</a></p></div></div>
+  el.innerHTML = `<div class="mint"><div class="head"><div><h1>Launch a coin</h1><p>Fill in your coin’s page, then launch it on Pump.fun for $100.</p></div></div>
   <div class="cols launch"><form class="box sheet" id="f" novalidate>
     <div class="drop banner" data-drop="banner">${file('banner')}<label for="f-banner"><span class="cta">${PLUS}<b>Add a banner</b></span><span class="spec">1500 × 500, optional. Keep the main part in the middle</span><span class="swap">Change banner</span></label><button type="button" class="off" id="unbanner" hidden>Remove</button></div>
     <div class="idrow"><div class="drop logo" data-drop="logo">${file('logo')}<label for="f-logo"><span class="cta">${PLUS}<b>Picture</b></span><span class="swap">Change</span></label></div>

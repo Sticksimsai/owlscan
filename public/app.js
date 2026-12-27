@@ -1,6 +1,6 @@
 import { $, $$, api, esc, msg, icon, usd, short, toast, toggleWatch } from './ui.js';
 import { coins, watchlist } from './screener.js';
-import { token, example } from './token.js';
+import { token } from './token.js';
 import { walletPage, txPage } from './wallet.js';
 import { claim } from './open.js';
 import { treasury, payouts } from './treasury.js';
@@ -11,8 +11,8 @@ const main = $('#main');
 let stop = null, seq = 0, path = location.pathname;
 const ROUTES = [
   [/^\/$/, coins, 'Coins'], [/^\/launch$/, launch, 'Launch a coin'], [/^\/watchlist$/, watchlist, 'Watchlist'],
-  [/^\/token\/(\w+)$/, token, 'Token'], [/^\/example(?:\/(\w+))?\/?$/, example, 'Example'], [/^\/(?:wallet|account)\/(\w+)$/, walletPage, 'Wallet'], [/^\/tx\/(\w+)$/, txPage, 'Transaction'],
-  [/^\/claim\/(\w+)$/, claim, 'Edit profile'], [/^\/treasury$/, treasury, 'Treasury'], [/^\/payouts$/, payouts, 'Send refunds'], [/^\/docs$/, docs, 'Docs'],
+  [/^\/token\/(\w+)$/, token, 'Token'], [/^\/(?:wallet|account)\/(\w+)$/, walletPage, 'Wallet'], [/^\/tx\/(\w+)$/, txPage, 'Transaction'],
+  [/^\/claim\/(\w+)$/, claim, 'Edit profile'], [/^\/treasury$/, treasury, 'Treasury'], [/^\/payouts$/, payouts, 'Treasury payments'], [/^\/docs$/, docs, 'Docs'],
 ];
 async function render() {
   path = location.pathname;

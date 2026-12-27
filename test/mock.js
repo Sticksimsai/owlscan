@@ -65,10 +65,12 @@ globalThis.fetch = (real => async (url, opt) => {
     if (u.pathname.endsWith('/search')) { const q = u.searchParams.get('query'), s = q.split(','); out = ALL.filter((t) => s.includes(t.id) || t.symbol.toLowerCase().includes(q.toLowerCase())); }
     else if (u.pathname.endsWith('/recent')) out = [...FRESH, XSS]; else out = [...LIST, ...GRAD];
   } else if (u.hostname === 'api.geckoterminal.com') {
+    if (u.pathname.includes('/simple/')) return new Response(JSON.stringify({ data: { attributes: { token_prices: { So11111111111111111111111111111111111111112: '61', pumpCmXqMfrsAkQ5r49WcJnRayYRqmXz6ae8H7H9Dfn: '0.003' } } } }));
     if (/tokens\/\w+\/pools/.test(u.pathname)) { const t = ALL.find((x) => u.pathname.includes(x.id)); out = { data: t ? [{ attributes: { address: t.firstPool.id, name: `${t.symbol} / SOL 0.25%`, base_token_price_usd: String(t.usdPrice), quote_token_price_usd: '59.7', reserve_in_usd: String(t.liquidity), volume_usd: { h24: '90210' }, transactions: { h24: { buys: 40, sells: 30 } }, pool_created_at: new Date(Date.now() - 9e7).toISOString() }, relationships: { dex: { data: { id: 'pumpswap' } }, base_token: { data: { id: `solana_${t.id}` } } } }] : [] }; }
     else if (u.pathname.includes('ohlcv')) { const r = rnd(5); let p = 0.00004; const step = 3600; out = { data: { attributes: { ohlcv_list: Array.from({ length: 220 }, (_, i) => { const o = p; p *= 1 + (r() - 0.48) * 0.12; return [1798281000 - (220 - i) * step, o, Math.max(o, p) * 1.02, Math.min(o, p) * 0.98, p, r() * 9000]; }).reverse() } } }; }
     else out = { data: Array.from({ length: 30 }, (_, i) => ({ attributes: { block_timestamp: new Date(Date.now() - i * 22e3).toISOString(), tx_hash: id(600 + i, 88), tx_from_address: i === 4 ? LIST[1].dev : id(3600 + i), from_token_address: i % 3 ? 'So11111111111111111111111111111111111111112' : MINT, to_token_address: i % 3 ? MINT : 'So1', from_token_amount: '2.5', to_token_amount: '90210', price_from_in_usd: '0.00004', price_to_in_usd: '0.00004', volume_in_usd: String(20 + i * 13) } })) };
   }
+  else if (u.hostname === 'api.dexscreener.com') out = [['So11111111111111111111111111111111111111112', '62', 9], ['pumpCmXqMfrsAkQ5r49WcJnRayYRqmXz6ae8H7H9Dfn', '9', 1], ['pumpCmXqMfrsAkQ5r49WcJnRayYRqmXz6ae8H7H9Dfn', '0.004', 5]].map(([address, priceUsd, usd]) => ({ baseToken: { address }, priceUsd, liquidity: { usd } }));
   else out = { jsonrpc: '2.0', id: '1', result: rpc(JSON.parse(opt.body)) };
   return new Response(JSON.stringify(out), { headers: { 'content-type': 'application/json' } });
 })(globalThis.fetch);
