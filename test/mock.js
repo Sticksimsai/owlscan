@@ -21,7 +21,8 @@ export const SIGNER = crypto.generateKeyPairSync('ed25519');
 const enc58 = (b) => { let n = BigInt(`0x${b.toString('hex')}`), o = ''; while (n) { o = B58[Number(n % 58n)] + o; n /= 58n; } for (const x of b) { if (x) break; o = `1${o}`; } return o; };
 export const DEV = enc58(SIGNER.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32));
 LIST[1].dev = DEV;
-export const WALLET = id(9000), MINT = LIST[1].id, SIGN = id(77, 88);
+export const TREASURER = crypto.generateKeyPairSync('ed25519');
+export const WALLET = enc58(TREASURER.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32)), MINT = LIST[1].id, SIGN = id(77, 88);
 const LOCK = id(4001), POOL = id(4002);
 export const down = new Set();
 // Just enough chain to launch on: accounts by address, and a record of what was sent.
@@ -36,12 +37,13 @@ const rpc = ({ method, params }) => {
     case 'simulateTransaction': return v({ err: chain.simError, logs: [], unitsConsumed: 210000, accounts: [{ lamports: 42.7e9 - 1.7e9 }] });
     case 'sendTransaction': chain.sent.push(params[0]); return 'ok';
     case 'getSignatureStatuses': return v([chain.status]);
-    case 'getMultipleAccounts': if (params[1].encoding === 'base64') return { context: { slot: 2000 }, value: params[0].map((k) => chain.accounts.get(k) || null) };
+    case 'getMultipleAccounts': if (params[1].encoding === 'base64') return { context: { slot: 2000 }, value: params[0].map((k) => (chain.accounts.has(k) ? { rentEpoch: 0, ...chain.accounts.get(k) } : null)) };
       return v(params[0].map((k) => {
       for (let i = 0; i < 20; i++) if (k === id(3000 + i)) return { owner: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', data: { parsed: { info: { owner: i === 0 ? POOL : i === 3 ? LOCK : i === 5 ? LIST[1].dev : id(3500 + i) } } } };
       return { owner: k === POOL ? 'pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA' : k === LOCK ? 'LocpQgucEQHbqNABEYvBvwoxCPsSbG91A1QaQhQQqjn' : '11111111111111111111111111111111' };
     }));
-    case 'getAccountInfo': if (ALL.some((t) => t.id === params[0])) return v({ owner: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', data: { parsed: { type: 'mint', info: { supply: '1000000000000000', decimals: 6, mintAuthority: null, freezeAuthority: null } } } });
+    case 'getAccountInfo': if (params[1]?.encoding === 'base64' && chain.accounts.has(params[0])) { const x = chain.accounts.get(params[0]); return { context: { slot: 2000 }, value: { rentEpoch: 0, ...x } }; }
+      if (ALL.some((t) => t.id === params[0])) return v({ owner: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', data: { parsed: { type: 'mint', info: { supply: '1000000000000000', decimals: 6, mintAuthority: null, freezeAuthority: null } } } });
       return v({ owner: '11111111111111111111111111111111', executable: false, data: ['', 'base64'] });
     case 'getBalance': return v(params[0] === chain.treasury ? chain.sol * 1e9 : 42.7e9);
     case 'getTokenAccountsByOwner': if (params[1].mint) return v([{ account: { data: { parsed: { info: { tokenAmount: { uiAmount: chain.pump } } } } } }]);

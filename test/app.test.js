@@ -5,9 +5,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { MINT, WALLET, SIGN, LIST, SIGNER, DEV, down, chain } from './mock.js';
+import { MINT, WALLET, TREASURER, SIGN, LIST, SIGNER, DEV, down, chain } from './mock.js';
 import { xLink } from '../public/xlink.js';
-Object.assign(process.env, { NODE_ENV: 'test', FEE_WALLET: WALLET, SOLANA_RPC_URL: 'https://rpc.test', PUBLIC_URL: 'https://owl.test' });
+const PAYOUT_KEY = crypto.generateKeyPairSync('ed25519'), PAY_PUB = PAYOUT_KEY.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32);
+Object.assign(process.env, { PAYOUT_KEY: JSON.stringify([...PAYOUT_KEY.privateKey.export({ format: 'der', type: 'pkcs8' }).subarray(-32), ...PAY_PUB]), NODE_ENV: 'test', FEE_WALLET: WALLET, SOLANA_RPC_URL: 'https://rpc.test', PUBLIC_URL: 'https://owl.test' });
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'owl-'));
 // Coins launched here, using the mock feed's mints so they have live numbers.
 export const seed = (list) => list.map((t, i) => JSON.stringify({ mint: t.id, wallet: t.dev, name: t.name, symbol: t.symbol, uri: 'x', tx: 'x', profile: { logo: 'https://owl.test/a.png', website: 'https://owl.test/t' }, at: Date.now() - i * 6e4, status: 'live' })).join('\n') + '\n';
@@ -163,9 +164,10 @@ test('a launch charges $100 and creates the coin in the same transaction', async
   const make = m.instructions.find((i) => i.programId.equals(pump.PUMP_PROGRAM_ID));
   assert.ok(make.keys.some((k) => k.pubkey.toBase58() === PUMP), 'paired with $PUMP');
   assert.equal(make.data.readBigUInt64LE(make.data.length - 9) === 100n || make.data.includes(Buffer.from([100, 0, 0, 0, 0, 0, 0, 0])), true, '1% creator fee');
-  const split = m.instructions.at(-1); // one share, 10000 basis points
+  const split = m.instructions.at(-1); // two shares, 5000 basis points each
   assert.equal(split.programId.toBase58(), pump.PUMP_FEE_PROGRAM_ID.toBase58());
-  assert.ok(split.data.includes(Buffer.concat([new w3.PublicKey(WALLET).toBuffer(), Buffer.from([0x10, 0x27])])), 'the whole fee goes to the treasury');
+  const half = (a) => Buffer.concat([new w3.PublicKey(a).toBuffer(), Buffer.from([0x88, 0x13])]);
+  assert.ok(split.data.includes(half(WALLET)) && split.data.includes(half(launch.PAYOUT)), 'half to the treasury, half to the payout wallet');
   assert.ok(!split.data.includes(new w3.PublicKey(dev).toBuffer()), 'and nobody else');
   assert.equal((await get(`/api/token/${p.body.mint}`)).status, 404, 'no page until it is on chain');
   const s = await post('/api/launch/submit', { id: p.body.id, tx: signLaunch(p.body.tx) });
@@ -361,38 +363,69 @@ test('a week closes once, refunds are signed by the treasury wallet and never se
     const r = treasury.getRounds()[0]; assert.equal(r.payouts.length, 2); assert.equal(treasury.getRounds().filter((x) => x.id === r.id).length, 1);
     assert.equal((await post('/api/treasury/payout', { wallet: dev, round: r.id })).status, 400, 'only the treasury wallet');
     const p = (await post('/api/treasury/payout', { wallet: WALLET, round: r.id })).body; assert.equal(p.batch.length, 2, JSON.stringify(p));
-    const t = w3.VersionedTransaction.deserialize(Buffer.from(p.tx, 'base64')); t.signatures[0] = new Uint8Array(64).fill(7);
+    const t = w3.VersionedTransaction.deserialize(Buffer.from(p.tx, 'base64')); t.signatures[0] = crypto.sign(null, Buffer.from(t.message.serialize()), TREASURER.privateKey);
     const s = await post('/api/treasury/submit', { id: p.id, tx: Buffer.from(t.serialize()).toString('base64') }); assert.equal(s.body.status, 'paid', JSON.stringify(s.body));
     assert.equal((await post('/api/treasury/payout', { wallet: WALLET, round: r.id })).body.done, true, 'nothing left to pay');
     assert.ok(treasury.getRounds()[0].payouts.every((x) => x.status === 'paid' && x.tx));
   } finally { Date.now = now; }
 });
 
-test('the creator earns half until graduation, then that half goes to the pool, and refunds keep theirs', async () => {
-  const { openPool } = await import('./pool.js'), liq = await import('../lib/liquidity.js');
-  const rec = launch.live()[0], mint = new w3.PublicKey(rec.mint), t22 = new w3.PublicKey(T22), spl = require('@solana/spl-token');
-  const home = spl.getAssociatedTokenAddressSync(new w3.PublicKey(PUMP), new w3.PublicKey(WALLET), true, t22).toBase58(), { vault, pool } = liq.vaults(rec.mint, t22);
+// A coin's accounts on Pump.fun after launch, with some fees nobody has collected.
+const coinAccounts = async (mint, owner, held) => {
+  const spl = require('@solana/spl-token'), sharing = pump.feeSharingConfigPda(mint), k = (a) => new w3.PublicKey(a).toBuffer(), u32 = (n) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; }, share = (a) => Buffer.concat([k(a), Buffer.from([0x88, 0x13])]);
+  put(sharing, Buffer.concat([Buffer.from(crypto.createHash('sha256').update('account:SharingConfig').digest().subarray(0, 8)), Buffer.from([255, 2, 1]), k(mint), k(owner), Buffer.from([1]), u32(2), share(WALLET), share(launch.PAYOUT)]), pump.PUMP_FEE_PROGRAM_ID);
+  const vault = spl.getAssociatedTokenAddressSync(new w3.PublicKey(PUMP), pump.creatorVaultPda(sharing), true, new w3.PublicKey(T22)), d = Buffer.alloc(165);
+  spl.AccountLayout.encode({ mint: new w3.PublicKey(PUMP), owner: pump.creatorVaultPda(sharing), amount: BigInt(held * 1e6), delegateOption: 0, delegate: w3.PublicKey.default, state: 1, isNativeOption: 0, isNative: 0n, delegatedAmount: 0n, closeAuthorityOption: 0, closeAuthority: w3.PublicKey.default }, d);
+  put(vault, d, T22);
+};
+test('creators receive their half in one click, and only they can', async () => {
+  const { openPool } = await import('./pool.js'), liq = await import('../lib/liquidity.js'), spl = require('@solana/spl-token'), t22 = new w3.PublicKey(T22);
+  const rec = launch.live().find((r) => r.wallet === dev), mint = new w3.PublicKey(rec.mint), ata = (o) => spl.getAssociatedTokenAddressSync(new w3.PublicKey(PUMP), new w3.PublicKey(o), true, t22).toBase58();
+  const home = ata(launch.PAYOUT), { vault, pool } = liq.vaults(rec.mint, t22), state = async () => (await get('/api/treasury')).body, near = (a, b, m) => assert.ok(Math.abs(a - b) < 0.01, `${m || ''} ${a} vs ${b}`);
   const move = (source, destination, n) => ({ parsed: { type: 'transferChecked', info: { source, destination, tokenAmount: { amount: String(n * 1e6) } } } });
   const tx = (sig, ...moves) => ({ sig, tx: { blockTime: Date.now() / 1000, transaction: { message: { instructions: [] } }, meta: { err: null, preTokenBalances: [], postTokenBalances: [], innerInstructions: [{ instructions: moves }] } } });
-  const near = (a, b, m) => assert.ok(Math.abs(a - b) < 0.01, `${m || ''} ${a} vs ${b}`), state = async () => (await get('/api/treasury')).body, pot = (await state()).week.pot.pump;
+  const ask = (wallet = dev) => post('/api/treasury/receive', { wallet, mint: rec.mint }), pot = (await state()).week.pot.pump;
+  const seal = (p, key, edit) => { let t = w3.VersionedTransaction.deserialize(Buffer.from(p.tx, 'base64')); if (edit) { const m = w3.TransactionMessage.decompile(t.message); edit(m); t = new w3.VersionedTransaction(m.compileToLegacyMessage()); } t.sign([key]); return { id: p.id, tx: Buffer.from(t.serialize()).toString('base64') }; };
+  // 30,000 of fees collected (half reached the payout wallet) and 8,000 still sitting in the vault.
+  chain.history.set(vault, [tx('one', move(vault, ata(WALLET), 15_000), move(vault, home, 15_000))]); await coinAccounts(mint, dev, 8000);
+  const now = Date.now; Date.now = () => now() + 40_000; // past the page's short cache
+  try { near((await get(`/api/token/${rec.mint}`)).body.owed.pump, 19_000, 'the page shows what is ready'); } finally { Date.now = now; }
+  assert.match((await ask(WALLET)).body.error, /wallet that launched/);
+  const p = (await ask()).body; near(p.pump, 19_000, JSON.stringify(p));
+  const m = w3.TransactionMessage.decompile(w3.VersionedTransaction.deserialize(Buffer.from(p.tx, 'base64')).message), last = spl.decodeTransferCheckedInstruction(m.instructions.at(-1), t22);
+  assert.equal(m.payerKey.toBase58(), dev, 'they pay the network cost'); assert.ok(m.instructions.some((i) => i.programId.equals(pump.PUMP_PROGRAM_ID)), 'collects first');
+  assert.equal(last.keys.source.pubkey.toBase58(), home); assert.equal(last.keys.destination.pubkey.toBase58(), ata(dev));
+  // Tampering: a bigger amount, a second copy, someone else's signature.
+  const sent = chain.sent.length, copy = (x) => x.instructions.push(x.instructions.at(-1));
+  assert.equal((await post('/api/treasury/submit', seal(p, devKey, (x) => { x.instructions.at(-1).data = Buffer.from(x.instructions.at(-1).data); x.instructions.at(-1).data[4] = 0xff; }))).status, 400);
+  assert.equal((await post('/api/treasury/submit', seal(p, devKey, copy))).status, 400, 'no extra payment slipped in');
+  const forged = seal(p, devKey), f = w3.VersionedTransaction.deserialize(Buffer.from(forged.tx, 'base64')); f.signatures[0][5] ^= 1;
+  assert.equal((await post('/api/treasury/submit', { id: p.id, tx: Buffer.from(f.serialize()).toString('base64') })).status, 400);
+  assert.equal(chain.sent.length, sent, 'nothing went out'); assert.equal(treasury._test.pays.size, 0, 'and nothing was marked as sent');
+  // Two requests prepared at once: only one can be paid.
+  const twin = (await ask()).body, r = await post('/api/treasury/submit', seal(p, devKey)); assert.equal(r.body.status, 'paid', JSON.stringify(r.body));
+  const out = w3.VersionedTransaction.deserialize(Buffer.from(chain.sent.at(-1), 'base64')); assert.ok(out.signatures.length === 2 && out.signatures.every((x) => x.some(Boolean)), 'signed by both');
+  assert.equal((await post('/api/treasury/submit', seal(twin, devKey))).status, 400, 'never paid twice');
+  chain.history.get(vault).push(tx('two', move(vault, ata(WALLET), 4000), move(vault, home, 4000))); await coinAccounts(mint, dev, 0);
+  assert.deepEqual((await ask()).body, { done: true });
+  // It graduates. 60,000 of pool fees arrive along with 20,000 left over from the curve.
   await openPool(mint);
-  // 30,000 before graduation. Then 80,000 collected late: 20,000 from the curve and 60,000 from the pool.
-  chain.history.set(vault, [tx('one', move(vault, home, 30_000)), tx('two', move(pool, vault, 60_000), move(vault, home, 80_000))]);
+  chain.history.get(vault).push(tx('three', move(pool, vault, 60_000), move(vault, ata(WALLET), 40_000), move(vault, home, 40_000)));
   await treasury.index(); await treasury.index();
-  let o = await state(), c = o.liquidity.coins.find((x) => x.mint === rec.mint);
-  near(c.creator.due, 25_000, 'creator'); near(c.waiting, 30_000, 'pool'); near(pot - o.week.pot.pump, 27_500, 'both are kept out of refunds');
-  const sign = (p, n) => { const t = w3.VersionedTransaction.deserialize(Buffer.from(p.tx, 'base64')); t.signatures[0] = new Uint8Array(64).fill(n); return { id: p.id, tx: Buffer.from(t.serialize()).toString('base64') }; };
-  for (const path of ['creators', 'liquidity']) assert.equal((await post(`/api/treasury/${path}`, { wallet: dev, mint: rec.mint })).status, 400, 'only the treasury wallet');
-  const pay = (await post('/api/treasury/creators', { wallet: WALLET })).body; assert.deepEqual(pay.batch, [{ mint: rec.mint, wallet: rec.wallet, pump: 25_000 }], JSON.stringify(pay));
-  const send = w3.TransactionMessage.decompile(w3.VersionedTransaction.deserialize(Buffer.from(pay.tx, 'base64')).message).instructions.at(-1), to = spl.decodeTransferCheckedInstruction(send, t22);
-  assert.equal(String(to.data.amount), '25000000000'); assert.equal(to.keys.destination.pubkey.toBase58(), spl.getAssociatedTokenAddressSync(new w3.PublicKey(PUMP), new w3.PublicKey(rec.wallet), true, t22).toBase58());
-  assert.equal((await post('/api/treasury/submit', sign(pay, 8))).body.status, 'paid');
-  assert.deepEqual((await post('/api/treasury/creators', { wallet: WALLET })).body, { done: true }, 'never paid twice');
-  const p = (await post('/api/treasury/liquidity', { wallet: WALLET, mint: rec.mint })).body; assert.ok(p.pump <= 30_000 && p.pump > 29_900, JSON.stringify(p));
-  const body = sign(p, 9); assert.equal((await post('/api/treasury/submit', body)).body.status, 'paid');
-  assert.equal((await post('/api/treasury/submit', body)).status, 400, 'can’t be sent twice');
-  assert.deepEqual((await post('/api/treasury/liquidity', { wallet: WALLET, mint: rec.mint })).body, { done: true }, 'the money is only spent once');
-  o = await state(); near(o.liquidity.added, p.pump); near(o.liquidity.creators.paid, 25_000); near(o.liquidity.creators.due, 0);
+  let c = (await state()).liquidity.coins.find((x) => x.mint === rec.mint);
+  near(c.creator.due, 10_000, 'the leftovers are still the creator’s'); near(c.waiting, 30_000, 'the rest is for the pool'); near((await state()).week.pot.pump, pot, 'refund money is never touched');
+  await coinAccounts(mint, dev, 2000);
+  const extra = (await ask()).body; near(extra.pump, 11_000, 'collects late fees on a graduated coin too'); assert.ok(Buffer.from(extra.tx, 'base64').length <= 1232, `${Buffer.from(extra.tx, 'base64').length} bytes`);
+  const wait = (await get('/api/treasury/uncollected')).body; near(wait.find((x) => x.mint === rec.mint).pump, 2000, 'listed for collecting');
+  await coinAccounts(mint, dev, 0);
+  const again = (await ask()).body; near(again.pump, 10_000); assert.equal((await post('/api/treasury/submit', seal(again, devKey))).body.status, 'paid');
+  // The treasury wallet approves the pool top-up, paid for by the payout wallet.
+  const boss = w3.Keypair.fromSecretKey(Uint8Array.from([...TREASURER.privateKey.export({ format: 'der', type: 'pkcs8' }).subarray(-32), ...TREASURER.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32)]));
+  assert.equal((await post('/api/treasury/liquidity', { wallet: dev, mint: rec.mint })).status, 400, 'only the treasury wallet');
+  const q = (await post('/api/treasury/liquidity', { wallet: WALLET, mint: rec.mint })).body; assert.ok(q.pump <= 30_000 && q.pump > 29_900, JSON.stringify(q));
+  const body = seal(q, boss); assert.equal((await post('/api/treasury/submit', body)).body.status, 'paid');
+  assert.equal((await post('/api/treasury/submit', body)).status, 400); assert.deepEqual((await post('/api/treasury/liquidity', { wallet: WALLET, mint: rec.mint })).body, { done: true });
+  const o = await state(); near(o.liquidity.added, q.pump); near(o.liquidity.creators.paid, 29_000);
 });
 
 test('the X box takes a handle or a post link', () => {

@@ -30,7 +30,7 @@ export async function token(el, ctx) {
       <header class="tools"><span class="ft" id="ft"></span>${seg('Candle size', 'frame', FRAMES.map((f) => [f, f]), st.frame)}${seg('Chart type', 'type', [['candles', 'Candles'], ['area', 'Area'], ['line', 'Line']], st.type)}${seg('Show', 'unit', [['mcap', 'Market cap'], ['price', 'Price']], st.unit)}<button class="btn wide" data-full aria-pressed="false">Full screen</button></header>
       <div id="chart"><div class="ohlc" id="ohlc" aria-hidden="true"></div><div id="plot"></div><div class="mark" aria-hidden="true"><img src="/logo.svg" alt="" width="13" height="18">PumpScreener</div></div></section>
     <section class="box"><header><div class="tabs" role="tablist">${[['holders', 'Holders'], ['trades', 'Trades'], ['pools', 'Pools']].map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${k === st.tab}">${l}</button>`).join('')}</div></header><div id="tab"></div></section></div>
-    <aside><section class="box about" id="about"></section>
+    <aside><section class="box about" id="about"></section><section class="box owed" id="owed" hidden></section>
     ${eg ? '<a class="btn go" href="/launch">Launch your own</a>' : `<a class="btn go trade" href="https://jup.ag/swap/SOL-${esc(mint)}" target="_blank" rel="noopener" title="Opens jup.ag">Trade ${esc(t.symbol)}</a>`}
     <section class="box"><div class="wins" id="wins" role="group" aria-label="Time window"></div><div id="flow"></div><dl id="act"></dl></section>
     <section class="box"><header><h2>Safety checks</h2><span id="verdict"></span></header><ul class="checks" id="checks"></ul></section>
@@ -48,9 +48,13 @@ export async function token(el, ctx) {
     document.title = `${t.symbol}${t.mcap ? ` $${compact(t.mcap)}` : ''} | PumpScreener`;
     put('#strip', [['Holders', count(t.holders)], ['24h volume', usd(t.stats.h24.volume)], ['Liquidity', usd(t.liquidity)], ['Price', price(t.price)], ['Top holders', t.audit.top == null ? '–' : `${t.audit.top.toFixed(1)}%`], ['Dev holds', t.audit.devHolds == null ? '–' : `${t.audit.devHolds.toFixed(1)}%`], ['Age', ago(t.createdAt)]].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join(''));
     put('#about', `<div class="in2"><h2>${esc(t.name)}</h2>${pr?.description ? `<p>${esc(pr.description)}</p>` : ''}
-      <div class="row">${eg ? '' : copyBtn(t.mint)} ${flags(t)} ${d.split?.locked && d.split.treasury === 10_000 ? '<a class="tag ok" href="/docs#fees" title="Read from the chain. Half is for refunds, half is for the creator, then the pool">Fees go to the treasury</a>' : ''} ${d.devPct ? `<span class="tag" title="Bought by the creator in the launch transaction">Dev bought ${esc(String(d.devPct))}% at launch</span>` : ''} ${t.launchpad ? `<span class="tag">${esc(t.launchpad)}</span>` : ''} ${d.liquidity?.started ? `<a class="tag ok" href="/docs#pool" title="Bought and added from this coin’s own fees, then locked for good">${d.liquidity.added ? `${compact(d.liquidity.added)} PUMP added to its pool` : 'Half its fees go to its pool'}</a>` : ''} ${d.liquidity?.creator.paid ? `<a class="tag" href="/docs#claim">${compact(d.liquidity.creator.paid)} PUMP paid to creator</a>` : ''}</div>
-      ${eg ? '' : `<div class="row small"><span class="dim">Your coin?</span> <a class="lnk" href="/claim/${esc(mint)}">Edit its page</a> <button class="lnk" data-claim>Collect fees</button> <span id="claimed" role="status"></span></div>`}</div>`);
-    if (note && !eg) $('#claimed').innerHTML = note;
+      <div class="row">${eg ? '' : copyBtn(t.mint)} ${flags(t)} ${d.split?.locked && d.split.treasury === 5000 && d.split.payout === 5000 ? '<a class="tag ok" href="/docs#fees" title="Read from the chain. Half is for refunds, half is for the creator, then the pool">50/50 fees locked</a>' : ''} ${d.devPct ? `<span class="tag" title="Bought by the creator in the launch transaction">Dev bought ${esc(String(d.devPct))}% at launch</span>` : ''} ${t.launchpad ? `<span class="tag">${esc(t.launchpad)}</span>` : ''} ${d.liquidity?.started ? `<a class="tag ok" href="/docs#pool" title="Bought and added from this coin’s own fees, then locked for good">${d.liquidity.added ? `${compact(d.liquidity.added)} PUMP added to its pool` : 'Half its fees go to its pool'}</a>` : ''} ${d.liquidity?.creator.paid ? `<a class="tag" href="/docs#claim">${compact(d.liquidity.creator.paid)} PUMP paid to creator</a>` : ''}</div>
+      ${eg ? '' : `<div class="row small"><span class="dim">Your coin?</span> <a class="lnk" href="/claim/${esc(mint)}">Edit its page</a></div>`}</div>`);
+    // What the creator can take right now. Everyone sees it, but only the launch wallet can receive it.
+    const o = eg ? { pump: 12_400, usd: 39.7, paid: 81_000, min: 1 } : d.owed, box = $('#owed');
+    if (box) box.hidden = !o;
+    if (o) put('#owed', `<div class="in2"><div class="owe"><span>Creator fees to receive</span><b>${compact(o.pump)} PUMP</b><small>${usd(o.usd)}${o.paid ? `, ${compact(o.paid)} PUMP received so far` : ''}</small></div><button class="btn main" data-claim ${eg || o.confirming || o.pump < o.min ? 'disabled' : ''}>${o.confirming ? 'Confirming' : 'Receive fees'}</button><p class="small">For the wallet that launched this coin. ${d.liquidity?.started ? 'It graduated, so new fees go into its pool instead.' : 'Once it graduates, new fees go into its pool instead.'}</p><p class="small" id="claimed" role="status"></p></div>`);
+    if (note && !eg && $('#claimed')) $('#claimed').innerHTML = note;
     put('#wins', [['m5', '5m'], ['h1', '1h'], ['h6', '6h'], ['h24', '24h']].map(([k, w]) => `<button data-win="${k}" aria-pressed="${k === st.win}"><span>${w}</span>${pct(t.stats[k].change)}</button>`).join(''));
     const s = t.stats[st.win];
     const both = s.buyVolume + s.sellVolume;
@@ -136,14 +140,21 @@ export async function token(el, ctx) {
   const frameUp = () => { const n = shown.length, room = innerWidth < 820 ? 70 : 150; if (n > room) chart.timeScale().setVisibleLogicalRange({ from: n - room, to: n + 4 }); else chart.timeScale().fitContent(); };
 
 
-  const tell = (h) => { note = h; if (ctx.live()) $('#claimed').innerHTML = h; };
+  const tell = (h) => { note = h; if (ctx.live() && $('#claimed')) $('#claimed').innerHTML = h; };
   async function payFees() {
     claiming = true;
     try {
-      tell('<span class="dim">Connect a wallet</span>'); const w = await connect();
-      tell('<span class="dim">Checking for fees</span>'); const p = await post('/api/treasury/claim', { wallet: w.address, mint });
-      tell('<span class="dim">Approve it in your wallet</span>'); const r = await post('/api/treasury/submit', { id: p.id, tx: await w.signTx(p.tx) });
-      tell(r.status === 'paid' ? `<span class="up">Collected into the treasury. The creator’s half is paid from there.</span> ${txLink(r.tx)}` : '<span class="warn">Still confirming. Check your wallet in a minute.</span>');
+      tell('Connect the wallet that launched this coin'); const w = await connect();
+      for (let waits = 0; ;) {
+        tell('Checking what you’re owed'); const p = await post('/api/treasury/receive', { wallet: w.address, mint });
+        if (p.done) { if (waits && waits++ < 12) { tell('Fees collected. Waiting for Solana to settle'); await new Promise((r) => setTimeout(r, 5000)); continue; } tell('Nothing to receive yet.'); break; }
+        tell(p.collect ? 'Step 1 of 2: approve collecting the fees' : `Confirm in your wallet to receive <b>${compact(p.pump)} PUMP</b>`);
+        const r = await post('/api/treasury/submit', { id: p.id, tx: await w.signTx(p.tx) });
+        if (r.status !== 'paid') { tell('<span class="warn">Still confirming. Check your wallet in a minute.</span>'); break; }
+        if (p.collect) { waits = 1; continue; }
+        if (d.owed) d.owed = { ...d.owed, pump: 0, usd: 0, paid: d.owed.paid + p.pump };
+        paint(); tell(`<span class="up">${compact(p.pump)} PUMP sent to your wallet.</span> ${txLink(r.tx)}`); break;
+      }
     } catch (e) { tell(`<span class="down">${esc(why(e, 'Nothing was sent.'))}</span>`); }
     claiming = false;
   }

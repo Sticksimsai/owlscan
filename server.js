@@ -72,7 +72,7 @@ route('/api/token/:address', async (req, res) => {
   const { address } = req.params;
   const [, pools] = await Promise.all([settle(market.fresh(address)), settle(src.pools(address))]);
   if (pools?.length) market.enrich(address, pools);
-  res.json({ token: market.get(address), pools: pools || [], profile: registry.profile(address), claims: registry.canWrite(), split: launch.enabled() ? await settle(launch.checkSplit(address)) : null, devPct: launch.get(address)?.devPct || null, liquidity: launch.TREASURY ? treasury.liquidity(address) : null });
+  res.json({ token: market.get(address), pools: pools || [], profile: registry.profile(address), claims: registry.canWrite(), split: launch.enabled() ? await settle(launch.checkSplit(address)) : null, devPct: launch.get(address)?.devPct || null, liquidity: launch.TREASURY ? treasury.liquidity(address) : null, owed: await settle(treasury.creatorOwed(address)) });
 });
 
 route('/api/token/:address/candles', async (req, res) => {
@@ -154,7 +154,8 @@ app.get('/api/treasury', act(() => treasury.overview()));
 app.get('/api/treasury/check/:address', limit('check', 60), act((req) => { if (!launch.TREASURY) throw Object.assign(new Error('The treasury isn’t open yet.'), { status: 400 }); return treasury.check(req.params.address); }));
 app.post('/api/treasury/payout', limit('pay', 200), express.json({ limit: '8kb' }), act((req) => treasury.preparePayout(req.body || {})));
 app.post('/api/treasury/liquidity', limit('pay', 200), express.json({ limit: '8kb' }), act((req) => treasury.prepareLiquidity(req.body || {})));
-app.post('/api/treasury/creators', limit('pay', 200), express.json({ limit: '8kb' }), act((req) => treasury.prepareCreators(req.body || {})));
+app.post('/api/treasury/receive', limit('pay', 200), express.json({ limit: '8kb' }), act((req) => treasury.prepareCreator(req.body || {})));
+app.get('/api/treasury/uncollected', act(() => treasury.uncollected()));
 app.post('/api/treasury/claim', limit('claim', 20), express.json({ limit: '8kb' }), act((req) => { const { wallet, mint } = req.body || {}; if (!ADDRESS.test(wallet || '') || !ADDRESS.test(mint || '')) throw Object.assign(new Error('Connect a wallet first.'), { status: 400 }); return treasury.prepareClaim({ wallet, mint }); }));
 app.post('/api/treasury/submit', limit('pay', 200), express.json({ limit: '8kb' }), act((req) => treasury.submit(req.body || {})));
 const open = (type) => ({ headers: { 'Access-Control-Allow-Origin': '*', ...(type ? { 'Content-Type': type } : {}) }, maxAge: '365d', immutable: true, dotfiles: 'allow' });
