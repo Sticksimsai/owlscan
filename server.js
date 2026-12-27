@@ -164,7 +164,7 @@ app.get('/media/:id', file(launch.mediaPath));
 app.get('/m/:id', file(launch.metaPath, 'application/json; charset=utf-8'));
 
 // Says what is healthy without naming who supplies it.
-app.get('/api/status', (req, res) => res.json({ ...market.status(), profiles: registry.total(), claims: registry.canWrite(), launches: launch.enabled(), sources: Object.fromEntries(Object.entries(health).map(([k, h]) => [k, h.lastFail && h.lastFail > (h.lastOk || 0) ? 'slow' : 'live'])) }));
+app.get('/api/status', async (req, res) => res.json({ ...market.status(), rpc: await src.ownRpc(), payout: launch.PAYOUT, profiles: registry.total(), claims: registry.canWrite(), launches: launch.enabled(), sources: Object.fromEntries(Object.entries(health).map(([k, h]) => [k, h.lastFail && h.lastFail > (h.lastOk || 0) ? 'slow' : 'live'])) }));
 app.get('/healthz', (req, res) => res.json({ ok: true }));
 app.use('/api', (e, req, res, next) => res.status(e.type === 'entity.too.large' ? 413 : 400).json({ error: e.type === 'entity.too.large' ? 'That image is over 2 MB. Pick a smaller one.' : 'That request wasn’t valid.' })); // eslint-disable-line no-unused-vars
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
