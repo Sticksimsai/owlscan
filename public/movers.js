@@ -6,7 +6,7 @@ const NAME = { m5: '5m', h1: '1h', h6: '6h', h24: '24h' }, EASE = 700, SPEED = 3
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 
 const facts = (t, w) => `<span><i>Holders</i>${count(t.holders)}</span><span><i>${NAME[w]} volume</i>${usd(t.stats[w].volume)}</span><span><i>Age</i>${ago(t.createdAt)}</span>`;
-const tile = (t, w, copy) => `<a class="mover" href="${esc(link(t))}" data-mint="${esc(t.mint)}" draggable="false" ${copy ? 'aria-hidden="true" tabindex="-1"' : ''}><span class="who">${icon(t)}<span class="nm2"><b>${esc(t.symbol)}</b><small>${esc(t.name)}</small></span>${t.example ? '<span class="tag warn">Example</span>' : ''}</span><span class="now"><b data-cap></b><span data-chg></span></span><canvas class="plot" aria-hidden="true"></canvas><span class="facts" data-facts></span></a>`;
+const tile = (t, w, copy) => `<a class="mover" href="${esc(link(t))}" data-mint="${esc(t.mint)}" draggable="false" ${copy ? 'aria-hidden="true" tabindex="-1"' : ''}><span class="who">${icon(t).replace(' loading="lazy"', '')}<span class="nm2"><b>${esc(t.symbol)}</b><small>${esc(t.name)}</small></span>${t.example ? '<span class="tag warn">Example</span>' : ''}</span><span class="now"><b data-cap></b><span data-chg></span></span><canvas class="plot" aria-hidden="true"></canvas><span class="facts" data-facts></span></a>`;
 
 // box is the row, history(coin, window) resolves to [[seconds, price]].
 export function movers(box, history) {
