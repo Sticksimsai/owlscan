@@ -1,7 +1,7 @@
 import { connect, post, why } from './connect.js';
-import { $, $$, api as server, esc, msg, skeleton, icon, usd, price, pct, ago, count, compact, star, flags, copyBtn, wallet, txLink, ext, short, when, table } from './ui.js';
-import { exampleApi } from './example.js';
-import { xLink } from './xlink.js';
+import { $, $$, api as server, esc, msg, skeleton, icon, usd, price, pct, ago, count, compact, star, flags, copyBtn, wallet, txLink, short, socials, glyph, when, table } from './ui.js';
+import { LINKS } from './links.js';
+import { exampleApi, exampleTick } from './example.js';
 
 const FRAMES = ['1m', '5m', '15m', '1h', '4h', '1d'];
 const MARK = { ok: ['✓', 'up'], warn: ['!', 'warn'], bad: ['✕', 'down'] };
@@ -25,9 +25,9 @@ export async function token(el, ctx) {
   const st = { frame: age < 2 * 3600e3 ? '1m' : age < 2 * 86400e3 ? '5m' : age < 14 * 86400e3 ? '1h' : '4h', tab: 'holders', win: 'h24', type: 'candles', unit: 'mcap' };
   try { Object.assign(st, JSON.parse(localStorage.getItem('pumpscreener:chart2'))); } catch { /* defaults */ }
   const seg = (label, attr, list, on) => `<div class="seg" role="group" aria-label="${label}">${list.map(([k, l]) => `<button data-${attr}="${k}" aria-pressed="${k === on}">${l}</button>`).join('')}</div>`;
-  el.innerHTML = `${eg ? '<div class="egbar"><span class="tag warn">Example</span><p><b>This coin is made up.</b> Every number here is invented, to show what your coin’s page looks like.</p><a class="btn" href="/launch">Launch yours</a></div>' : ''}<div class="cols"><div>
-    <section class="box term"><div class="idbar" id="top"></div><div class="cells" id="strip"></div>
-      <header class="tools">${seg('Candle size', 'frame', FRAMES.map((f) => [f, f]), st.frame)}${seg('Chart type', 'type', [['candles', 'Candles'], ['area', 'Area'], ['line', 'Line']], st.type)}${seg('Show', 'unit', [['mcap', 'Market cap'], ['price', 'Price']], st.unit)}<button class="btn wide" data-full aria-pressed="false">Full screen</button></header>
+  el.innerHTML = `${eg ? '<div class="egbar"><span class="tag warn">Example</span><p><b>This coin is made up.</b> Every number here is invented, to show what your coin’s page looks like.</p><a class="btn" href="/launch">Launch yours</a></div>' : ''}<section class="box face" id="top"></section><div class="cols"><div>
+    <section class="box term"><div class="cells" id="strip"></div>
+      <header class="tools"><span class="ft" id="ft"></span>${seg('Candle size', 'frame', FRAMES.map((f) => [f, f]), st.frame)}${seg('Chart type', 'type', [['candles', 'Candles'], ['area', 'Area'], ['line', 'Line']], st.type)}${seg('Show', 'unit', [['mcap', 'Market cap'], ['price', 'Price']], st.unit)}<button class="btn wide" data-full aria-pressed="false">Full screen</button></header>
       <div id="chart"><div class="ohlc" id="ohlc" aria-hidden="true"></div><div id="plot"></div><div class="mark" aria-hidden="true"><img src="/logo.svg" alt="" width="13" height="18">PumpScreener</div></div></section>
     <section class="box"><header><div class="tabs" role="tablist">${[['holders', 'Holders'], ['trades', 'Trades'], ['pools', 'Pools']].map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${k === st.tab}">${l}</button>`).join('')}</div></header><div id="tab"></div></section></div>
     <aside><section class="box about" id="about"></section>
@@ -37,32 +37,34 @@ export async function token(el, ctx) {
     <section class="box"><header><h2>Token details</h2></header><dl id="info"></dl></section></aside></div>`;
 
   const dl = (rows) => rows.filter((r) => r && r[1] != null && r[1] !== '').map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+  // Only touches the page when something changed, so links stay clickable while prices move.
+  const put = (sel, html) => { const e = $(sel); if (e && e._h !== html) { e._h = html; e.innerHTML = html; } };
   function paint() {
-    // A profile signed by the dev wins over scraped links.
-    const pr = d.profile, l = pr ? { ...t.links, ...Object.fromEntries(['website', 'twitter', 'telegram', 'discord'].filter((k) => pr[k]).map((k) => [k, pr[k]])) } : t.links;
-    const day = t.stats.h24.change;
-    $('#top').innerHTML = `${icon(pr?.logo ? { ...t, icon: pr.logo } : t, 'big')}<div class="id"><h1>${esc(t.symbol)} ${eg ? '<span class="tag warn">Example</span>' : star(t.mint)}</h1><span class="dim">${esc(t.name)}</span></div>
-      <div class="price"><span class="dim">Market cap</span><div><b>${t.mcap == null ? 'New' : usd(t.mcap)}</b>${day == null ? '' : `<span class="chip ${day > 0 ? 'up' : day < 0 ? 'down' : ''}">${pct(day)}</span>`}</div></div>`;
-    $('#strip').innerHTML = [['Holders', count(t.holders)], ['24h volume', usd(t.stats.h24.volume)], ['Liquidity', usd(t.liquidity)], ['Price', price(t.price)], ['Top holders', t.audit.top == null ? '–' : `${t.audit.top.toFixed(1)}%`], ['Dev holds', t.audit.devHolds == null ? '–' : `${t.audit.devHolds.toFixed(1)}%`], ['Age', ago(t.createdAt)]].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
-    const links = [ext(l.website, 'Website'), ext(l.twitter, xLink(l.twitter)?.label || 'X'), ext(l.telegram, 'Telegram'), ext(l.discord, 'Discord')].filter(Boolean).join(' ');
-    $('#about').innerHTML = `${pr?.banner ? `<div class="cover"><img src="${esc(pr.banner)}" alt="" referrerpolicy="no-referrer"></div>` : ''}<div class="in2"><h2>${esc(t.name)}</h2>${pr?.description ? `<p>${esc(pr.description)}</p>` : ''}${links ? `<div class="row">${links}</div>` : ''}
+    const pr = d.profile, day = t.stats.h24.change, cap = t.mcap == null ? 'New' : usd(t.mcap), chip = day == null ? '' : `<span class="chip ${day > 0 ? 'up' : day < 0 ? 'down' : ''}">${pct(day)}</span>`, tag = eg ? '<span class="tag warn">Example</span>' : '';
+    // What the creator signed wins over anything a data feed found.
+    const icons = socials(pr || t.links) + (eg ? ['telegram', 'tiktok', 'instagram'].map((k) => `<span class="soc" title="${LINKS[k].name}, if the creator adds it">${glyph(k)}</span>`).join('') : ''), pic = pr?.logo ? { ...t, icon: pr.logo } : t;
+    if (!$('#cap')) $('#top').innerHTML = `<div class="cover ${pr?.banner ? '' : 'plain'}">${pr?.banner ? `<img src="${esc(pr.banner)}" alt="" referrerpolicy="no-referrer">` : ''}</div><div class="idbar">${icon(pic, 'big')}<div class="id"><h1>${esc(t.symbol)} ${eg ? tag : star(t.mint)}</h1><span class="dim">${esc(t.name)}</span></div><div class="socs" id="socs"></div><div class="price"><span class="dim">Market cap</span><div><b id="cap"></b><span id="chg"></span></div></div></div>`;
+    put('#socs', icons); put('#cap', cap); put('#chg', chip); put('#ft', `${icon(pic, 'sm')}<b>${esc(t.symbol)}</b>${tag}<b>${cap}</b>${chip}`);
+    document.title = `${t.symbol}${t.mcap ? ` $${compact(t.mcap)}` : ''} | PumpScreener`;
+    put('#strip', [['Holders', count(t.holders)], ['24h volume', usd(t.stats.h24.volume)], ['Liquidity', usd(t.liquidity)], ['Price', price(t.price)], ['Top holders', t.audit.top == null ? '–' : `${t.audit.top.toFixed(1)}%`], ['Dev holds', t.audit.devHolds == null ? '–' : `${t.audit.devHolds.toFixed(1)}%`], ['Age', ago(t.createdAt)]].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join(''));
+    put('#about', `<div class="in2"><h2>${esc(t.name)}</h2>${pr?.description ? `<p>${esc(pr.description)}</p>` : ''}
       <div class="row">${eg ? '' : copyBtn(t.mint)} ${flags(t)} ${d.split?.locked && d.split.treasury ? '<a class="tag ok" href="/docs#fees" title="Read from the chain">50/50 fees locked</a>' : ''} ${d.devPct ? `<span class="tag" title="Bought by the creator in the launch transaction">Dev bought ${esc(String(d.devPct))}% at launch</span>` : ''} ${t.launchpad ? `<span class="tag">${esc(t.launchpad)}</span>` : ''}</div>
-      ${eg ? '' : `<div class="row small"><span class="dim">Your coin?</span> <a class="lnk" href="/claim/${esc(mint)}">Edit its page</a> <button class="lnk" data-claim>Pay out fees</button> <span id="claimed" role="status"></span></div>`}</div>`;
+      ${eg ? '' : `<div class="row small"><span class="dim">Your coin?</span> <a class="lnk" href="/claim/${esc(mint)}">Edit its page</a> <button class="lnk" data-claim>Pay out fees</button> <span id="claimed" role="status"></span></div>`}</div>`);
     if (note && !eg) $('#claimed').innerHTML = note;
-    $('#wins').innerHTML = [['m5', '5m'], ['h1', '1h'], ['h6', '6h'], ['h24', '24h']].map(([k, w]) => `<button data-win="${k}" aria-pressed="${k === st.win}"><span>${w}</span>${pct(t.stats[k].change)}</button>`).join('');
+    put('#wins', [['m5', '5m'], ['h1', '1h'], ['h6', '6h'], ['h24', '24h']].map(([k, w]) => `<button data-win="${k}" aria-pressed="${k === st.win}"><span>${w}</span>${pct(t.stats[k].change)}</button>`).join(''));
     const s = t.stats[st.win];
     const both = s.buyVolume + s.sellVolume;
-    $('#flow').innerHTML = both ? `<div class="flow"><div><span class="up">${usd(s.buyVolume)} bought</span><span class="down">${usd(s.sellVolume)} sold</span></div><i style="--b:${(s.buyVolume / both) * 100}%"></i></div>` : '';
-    $('#act').innerHTML = dl([['Volume', usd(s.volume)], ['Buys', count(s.buys)], ['Sells', count(s.sells)], ['Traders', count(s.traders)], ['Net buyers', count(s.netBuyers)], ['Holder change', s.holderChange == null ? null : pct(s.holderChange)], ['Organic volume', s.volume ? `${usd(s.organic)}` : null]]);
+    put('#flow', both ? `<div class="flow"><div><span class="up">${usd(s.buyVolume)} bought</span><span class="down">${usd(s.sellVolume)} sold</span></div><i style="--b:${(s.buyVolume / both) * 100}%"></i></div>` : '');
+    put('#act', dl([['Volume', usd(s.volume)], ['Buys', count(s.buys)], ['Sells', count(s.sells)], ['Traders', count(s.traders)], ['Net buyers', count(s.netBuyers)], ['Holder change', s.holderChange == null ? null : pct(s.holderChange)], ['Organic volume', s.volume ? `${usd(s.organic)}` : null]]));
     const bad = t.checks.filter((c) => c.level === 'bad').length, warn = t.checks.filter((c) => c.level === 'warn').length;
-    $('#verdict').innerHTML = `<span class="tag ${bad ? 'bad' : warn ? 'warn' : 'ok'}">${bad ? `${bad} failed` : warn ? `${warn} to look at` : 'All passed'}</span>`;
+    put('#verdict', `<span class="tag ${bad ? 'bad' : warn ? 'warn' : 'ok'}">${bad ? `${bad} failed` : warn ? `${warn} to look at` : 'All passed'}</span>`);
     const order = { bad: 0, warn: 1, ok: 2 };
-    $('#checks').innerHTML = [...t.checks].sort((a, b) => order[a.level] - order[b.level]).map((c) => `<li><i class="${MARK[c.level][1]}" aria-label="${c.level}">${MARK[c.level][0]}</i><b>${esc(c.label)}</b><small>${esc(c.detail)}</small></li>`).join('') || '<li><small>No audit data for this token yet.</small></li>';
+    put('#checks', [...t.checks].sort((a, b) => order[a.level] - order[b.level]).map((c) => `<li><i class="${MARK[c.level][1]}" aria-label="${c.level}">${MARK[c.level][0]}</i><b>${esc(c.label)}</b><small>${esc(c.detail)}</small></li>`).join('') || '<li><small>No audit data for this token yet.</small></li>');
     const creator = t.dev;
-    $('#info').innerHTML = dl([['Fully diluted', usd(t.fdv)], ['Total supply', compact(t.supply)], ['Circulating', compact(t.circulating)],
+    put('#info', dl([['Fully diluted', usd(t.fdv)], ['Total supply', compact(t.supply)], ['Circulating', compact(t.circulating)],
       ['Created', when(t.createdAt)], ['Dev wallet', creator ? wallet(creator) : null],
       ['Dev’s launches', t.audit.devMints != null ? `${count(t.audit.devMints)}, ${count(t.audit.devGrads || 0)} graduated` : null], ['Main pool', t.dex ? `${esc(DEX[t.dex] || t.dex)}${t.quote ? `, ${esc(t.quote)} pair` : ''}` : null],
-      ['Curve progress', t.curve != null ? `${t.curve.toFixed(1)}%` : null], ['Program', t.program], ['Decimals', t.decimals], ['Mint', copyBtn(t.mint)]]);
+      ['Curve progress', t.curve != null ? `${t.curve.toFixed(1)}%` : null], ['Program', t.program], ['Decimals', t.decimals], ['Mint', copyBtn(t.mint)]]));
   }
   paint();
 
@@ -95,6 +97,19 @@ export async function token(el, ctx) {
     vols.setData(shown.map((c) => ({ time: c.time, value: c.volume, color: c.close >= c.open ? `${UP}38` : `${DOWN}38` })));
     legend(shown.at(-1));
   }
+  // Between candle refreshes, the last candle follows the live price.
+  const SECS = { '1m': 60, '5m': 300, '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400 };
+  function pulse() {
+    if (!main || !shown.length || !(t.price > 0)) return;
+    const k = scale(), step = SECS[st.frame], now = Math.floor(Date.now() / 1000 / step) * step, v = t.price * k, prev = shown.at(-1);
+    if (Math.abs(t.price / raw.at(-1).close - 1) > 0.5) return; // the two feeds disagree, so leave the candles alone
+    let c = prev;
+    if (!eg && now > prev.time && now - prev.time <= step * 3) { c = { time: now, open: prev.close, high: prev.close, low: prev.close, close: prev.close, volume: 0 }; shown.push(c); raw.push({ time: now, open: c.open / k, high: c.open / k, low: c.open / k, close: c.open / k, volume: 0 }); }
+    c.close = v; c.high = Math.max(c.high, v); c.low = Math.min(c.low, v);
+    main.update(st.type === 'candles' ? c : { time: c.time, value: v });
+    if (!hover) legend(c);
+  }
+  let hover = false;
   async function draw(fit) {
     const id = ++cid;
     if (!t.pool) { if (!chart) empty('Just launched', 'The chart starts with the first trades, usually within a couple of minutes.'); return; }
@@ -112,10 +127,10 @@ export async function token(el, ctx) {
       chart = lc.createChart($('#plot'), { autoSize: true, layout: { background: { color: 'transparent' }, textColor: '#8a8a85', fontFamily: 'Inter, sans-serif', fontSize: 11, attributionLogo: false }, grid: { vertLines: faint, horzLines: faint }, rightPriceScale: { borderVisible: false }, timeScale: { borderVisible: false, timeVisible: true, rightOffset: 4 }, crosshair: { mode: 0, vertLine: cross, horzLine: cross } });
       vols = chart.addSeries(lc.HistogramSeries, { priceScaleId: 'v', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false });
       chart.priceScale('v').applyOptions({ scaleMargins: { top: 0.84, bottom: 0 } });
-      chart.subscribeCrosshairMove((p) => legend(p.time ? shown.find((c) => c.time === p.time) : shown.at(-1)));
+      chart.subscribeCrosshairMove((p) => { hover = Boolean(p.time); legend(p.time ? shown.find((c) => c.time === p.time) : shown.at(-1)); });
       ctx.onLeave(() => chart.remove());
     }
-    plot(fit);
+    plot(fit); pulse();
     if (fit) frameUp();
   }
   const frameUp = () => { const n = shown.length, room = innerWidth < 820 ? 70 : 150; if (n > room) chart.timeScale().setVisibleLogicalRange({ from: n - room, to: n + 4 }); else chart.timeScale().fitContent(); };
@@ -179,7 +194,7 @@ export async function token(el, ctx) {
     if (e.target.closest('[data-claim]') && !claiming) payFees();
   };
   await Promise.all([draw(true), tab(true)]);
-  if (eg) return;
-  ctx.every(15_000, async () => { try { d = await api(`/api/token/${mint}`); if (ctx.live()) { const first = !t.pool; t = d.token; paint(); if (first && t.pool) draw(true); } } catch { /* keep last good */ } });
+  if (eg) { ctx.every(1300, () => { exampleTick(mint); paint(); pulse(); }); return; }
+  ctx.every(6_000, async () => { try { d = await api(`/api/token/${mint}`); if (ctx.live()) { const first = !t.pool; t = d.token; paint(); pulse(); if (first && t.pool) draw(true); } } catch { /* keep last good */ } });
   ctx.every(30_000, () => { draw(); tab(); });
 }

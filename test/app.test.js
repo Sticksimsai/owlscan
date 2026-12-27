@@ -172,7 +172,7 @@ test('a launch charges $100 and creates the coin in the same transaction', async
   assert.equal(s.body.status, 'live', JSON.stringify(s.body));
   const page = (await get(`/api/token/${p.body.mint}`)).body;
   assert.equal(page.token.symbol, 'OWL'); 
-  assert.equal(page.profile.twitter, 'https://x.com/owlcoin'); assert.equal(page.profile.telegram, null, 'only X and the locked website');
+  assert.equal(page.profile.twitter, 'https://x.com/owlcoin'); assert.equal(page.profile.telegram, 'https://t.me/owlchat'); assert.equal(page.profile.tiktok, null);
   assert.equal(page.profile.website, `https://owl.test/token/${p.body.mint}`);
   assert.match(page.profile.logo, /^https:\/\/owl\.test\/media\/[0-9a-f]{32}\.png$/); assert.ok(page.profile.banner);
   assert.equal((await get('/api/coins')).body.rows[0].mint, p.body.mint);
@@ -390,7 +390,7 @@ test('small charts end on the live price and never invent the past', async () =>
 });
 test('top movers are the biggest climbers that actually traded', async () => {
   const { movers, rows } = (await get('/api/coins?window=h1')).body;
-  assert.ok(movers.length <= 3); assert.ok(movers.every((m, i) => m.stats.h1.volume > 0 && (!i || movers[i - 1].stats.h1.change >= m.stats.h1.change)));
+  assert.ok(movers.length <= 10); assert.ok(movers.every((m, i) => m.stats.h1.volume > 0 && (!i || movers[i - 1].stats.h1.change >= m.stats.h1.change)));
   const best = Math.max(...rows.filter((r) => r.stats.h1.volume > 0).map((r) => r.stats.h1.change ?? -Infinity));
   if (movers.length) assert.equal(movers[0].stats.h1.change, best);
 });
@@ -403,4 +403,22 @@ test('example coins agree with their own numbers and link nowhere real', async (
     const h = await api(`${base}/holders`); assert.ok(Math.abs(h.rows.slice(1).reduce((a, r) => a + r.pct, 0) - h.top10) < 0.01, t.symbol);
   }
   assert.equal(exampleApi('nope'), null);
+});
+test('extra links take a name or a link, and nothing off-site', async () => {
+  const { LINKS, SOCIAL, readLink } = await import('../public/links.js'), url = (k, v) => readLink(k, v)?.url ?? null;
+  const good = {
+    telegram: [['@pvechat', 'https://t.me/pvechat'], ['t.me/pvechat/55', 'https://t.me/pvechat'], ['https://t.me/+AbCdEfGh12', 'https://t.me/+AbCdEfGh12']],
+    tiktok: [['@pve.coin', 'https://www.tiktok.com/@pve.coin'], ['https://www.tiktok.com/@pve/video/7123456789012345678?is_from=1', 'https://www.tiktok.com/@pve/video/7123456789012345678'], ['vm.tiktok.com/ZMabc123/', 'https://vm.tiktok.com/ZMabc123']],
+    instagram: [['pve', 'https://www.instagram.com/pve/'], ['https://instagram.com/reel/Cabc123_-/?igsh=x', 'https://www.instagram.com/reel/Cabc123_-/']],
+    youtube: [['@pvetv', 'https://www.youtube.com/@pvetv'], ['https://youtu.be/dQw4w9WgXcQ?t=3', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'], ['https://m.youtube.com/watch?v=dQw4w9WgXcQ&t=1', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ']],
+    discord: [['discord.gg/pve', 'https://discord.gg/pve'], ['https://discord.com/invite/pve', 'https://discord.gg/pve']],
+    reddit: [['r/pve', 'https://www.reddit.com/r/pve/'], ['https://old.reddit.com/r/pve/comments/abc123/hello/', 'https://www.reddit.com/r/pve/comments/abc123/']],
+  };
+  for (const [k, list] of Object.entries(good)) for (const [v, want] of list) { assert.equal(url(k, v), want, v); assert.equal(url(k, want), want, `saving ${want} twice changes nothing`); }
+  for (const k of SOCIAL) for (const v of ['', 'https://evil.com/pve', 'javascript:alert(1)', 'https://t.me.evil.com/pve', 'https://tiktok.com@evil.com/@pve', 'https://evil.com/https://youtube.com/@pve', '"><img src=x>', 'a b']) assert.equal(url(k, v), null, `${k} ${v}`);
+  assert.equal(url('telegram', 'https://discord.gg/pve'), null); assert.ok(SOCIAL.every((k) => LINKS[k].name && LINKS[k].help));
+  const r = await post('/api/launch/prepare', await coin({ tiktok: 'https://evil.com/x' })); assert.equal(r.status, 400); assert.match(r.body.error, /TikTok/);
+});
+test('coins sort by market cap and holders, both ways', async () => {
+  for (const k of ['mcap', 'holders']) for (const dir of ['desc', 'asc']) { const v = (await get(`/api/coins?sort=${k}&dir=${dir}`)).body.rows.map((r) => r[k]).filter((x) => x != null); assert.deepEqual(v, [...v].sort((a, b) => (dir === 'asc' ? a - b : b - a)), `${k} ${dir}`); }
 });

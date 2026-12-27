@@ -1,13 +1,12 @@
-import { $, api, esc } from './ui.js';
+import { $, $$, api, esc, glyph } from './ui.js';
 import { connect, post, why } from './connect.js';
-import { xLink } from './xlink.js';
+import { LINKS, SOCIAL, readLink, wrongLink } from './links.js';
 
 const KEEP = 'pumpscreener:draft';
-const TEXT = ['name', 'symbol', 'description', 'twitter'];
+const TEXT = ['name', 'symbol', 'description', ...SOCIAL];
 const ART = { logo: { w: 512, h: 512, label: 'Profile picture', hint: 'Square' }, banner: { w: 1500, h: 500, label: 'Banner', hint: '3:1, wide' } };
 const px = (w, h, d) => `<svg width="${w * 2}" height="${h * 2}" viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><path d="${d}" fill-rule="evenodd"/></svg>`;
 const PLUS = px(7, 7, 'M3 0h1v3h3v1H4v3H3V4H0V3h3z'), TICK = px(7, 6, 'M6 0h1v2H6v1H5v1H4v1H3v1H2V5H1V4H0V3h1v1h1v1h1V4h1V3h1V2h1z'), LOCK = px(6, 7, 'M1 0h4v3h1v4H0V3h1zM2 1v2h2V1z');
-const X = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.2 2.3h3.4l-7.4 8.4 8.7 11.5h-6.8l-5.3-7-6.1 7H1.300l7.900-9L.9 2.300h7l4.800 6.300zm-1.200 17.900h1.900L6.900 4.200h-2z"/></svg>';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const sol = (n) => (n == null ? '–' : `${n.toFixed(n < 1 ? 4 : 3)} SOL`);
 
@@ -33,15 +32,19 @@ export async function launch(el, ctx) {
   if (draft.symbol) draft.symbol = draft.symbol.replace(/^\$+/, '');
   const v = (k) => esc(draft[k] || '');
   const file = (k) => `<input type="file" id="f-${k}" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="${ART[k].label}">`;
+  const EXTRA = SOCIAL.filter((k) => k !== 'twitter');
+  const linkBox = (k, off = false) => `<div class="fl" data-link="${k}" ${off ? 'hidden' : ''}><label for="l-${k}">${LINKS[k].name}</label><span class="in">${glyph(k)}<input id="l-${k}" name="${k}" value="${v(k)}" placeholder="${LINKS[k].hint}" maxlength="300" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="s-${k}"><em id="s-${k}" role="status"></em>${k === 'twitter' ? '' : `<button type="button" class="cut1" data-drop1="${k}" aria-label="Remove ${LINKS[k].name}">✕</button>`}</span></div>`;
   el.innerHTML = `<div class="mint"><div class="head"><div><h1>Launch a coin</h1><p>Fill in your coin’s page, then launch it on Pump.fun for $100. <a class="lnk" href="/example">See an example</a></p></div></div>
   <div class="cols launch"><form class="box sheet" id="f" novalidate>
-    <div class="drop banner" data-drop="banner">${file('banner')}<label for="f-banner"><span class="cta">${PLUS}<b>Add a banner</b></span><span class="spec">1500 × 500, optional</span><span class="swap">Change banner</span></label><button type="button" class="off" id="unbanner" hidden>Remove</button></div>
+    <div class="drop banner" data-drop="banner">${file('banner')}<label for="f-banner"><span class="cta">${PLUS}<b>Add a banner</b></span><span class="spec">1500 × 500, optional. Keep the main part in the middle</span><span class="swap">Change banner</span></label><button type="button" class="off" id="unbanner" hidden>Remove</button></div>
     <div class="idrow"><div class="drop logo" data-drop="logo">${file('logo')}<label for="f-logo"><span class="cta">${PLUS}<b>Picture</b></span><span class="swap">Change</span></label></div>
       <div class="names"><input class="nm" name="name" aria-label="Name" value="${v('name')}" placeholder="Coin name" maxlength="32" required autocomplete="off"><span class="tk"><span aria-hidden="true">$</span><input name="symbol" aria-label="Ticker" value="${v('symbol')}" placeholder="TICKER" maxlength="11" required autocomplete="off" autocapitalize="characters" spellcheck="false"></span></div></div>
     <div class="fields">
       <label class="fl"><span>Description <i id="count"></i></span><textarea name="description" maxlength="280" placeholder="What is this coin about?">${v('description')}</textarea></label>
-      <label class="fl"><span>X</span><span class="in">${X}<input name="twitter" value="${v('twitter')}" placeholder="@handle or post link" maxlength="200" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="xsay"><em id="xsay" role="status"></em></span></label>
+      ${linkBox('twitter')}
       <div class="fl"><span>Website</span><span class="in fixed">${LOCK}<span>${esc(location.host)}/token/…</span><em>Locked</em></span><p class="dim small">Always the coin’s page here, so nobody can point buyers somewhere else.</p></div>
+      <div class="fl more"><span>More links, optional</span><div class="adds">${EXTRA.map((k) => `<button type="button" class="add" data-add="${k}" ${draft[k] ? 'hidden' : ''}>${glyph(k)}${LINKS[k].name}</button>`).join('')}</div></div>
+      ${EXTRA.map((k) => linkBox(k, !draft[k])).join('')}
     </div>
   </form>
   <aside><section class="box pay till"><div class="fee"><span class="dim">Launch fee</span><b>$${cost.usd}</b><span class="dim" id="sol"></span></div>
@@ -59,9 +62,10 @@ export async function launch(el, ctx) {
   const step = (n) => { const r = $('#run'); if (!r) return; r.hidden = !n; [...r.children].forEach((i, k) => { i.className = k + 1 < n ? 'on' : k + 1 === n ? 'now' : ''; }); };
 
   function paint() {
-    const d = data(), x = d.twitter ? xLink(d.twitter) : null;
+    const d = data();
     $('#count').textContent = d.description ? `${d.description.length}/280` : '';
-    $('#xsay').textContent = !d.twitter ? '' : x ? x.label : 'Not an X link'; $('#xsay').className = !d.twitter || x ? '' : 'down';
+for (const k of SOCIAL) { const l = d[k] ? readLink(k, d[k]) : null, e = $(`#s-${k}`); e.textContent = !d[k] ? '' : l ? l.label : `Not ${/^[XI]/.test(LINKS[k].name) ? 'an' : 'a'} ${LINKS[k].name} link`; e.className = !d[k] || l ? '' : 'down'; }
+    $('.more').hidden = !$$('[data-add]').some((b) => !b.hidden);
     for (const k of ['logo', 'banner']) { const box = $(`[data-drop=${k}]`); box.style.backgroundImage = art[k] ? `url(${art[k].url})` : ''; box.classList.toggle('has', !!art[k]); }
     $('#unbanner').hidden = !art.banner || busy;
     const pct = dev(), each = cost.dev?.sol?.[Math.round(pct * 10) - 1];
@@ -85,6 +89,12 @@ export async function launch(el, ctx) {
     if (ctx.live()) paint();
   }
   f.oninput = (e) => { if (e.target.name === 'symbol' && /[$\s]/.test(e.target.value)) e.target.value = e.target.value.replace(/[$\s]/g, ''); tell('', ''); paint(); keep(); };
+  f.onclick = (e) => {
+    const a = e.target.closest('[data-add]'), r = e.target.closest('[data-drop1]'); if ((!a && !r) || busy) return;
+    const k = a?.dataset.add || r.dataset.drop1, box = $(`[data-link=${k}]`), btn = $(`[data-add=${k}]`);
+    box.hidden = !a; btn.hidden = Boolean(a); if (r) f.elements[k].value = '';
+    paint(); keep(); (a ? f.elements[k] : btn).focus();
+  };
   $('#devpct').oninput = () => { tell('', ''); paint(); };
   $('#unbanner').onclick = () => { if (busy || !art.banner) return; URL.revokeObjectURL(art.banner.url); art.banner = null; paint(); $('#f-banner').focus(); };
   f.onsubmit = (e) => { e.preventDefault(); start(); };
@@ -102,7 +112,8 @@ export async function launch(el, ctx) {
   async function start() {
     if (busy || !cost.open) return;
     const d = data();
-    const miss = !art.logo ? ['Add a profile picture.', '#f-logo'] : !d.name ? ['Give the coin a name.', '[name=name]'] : !d.symbol ? ['Give the coin a ticker.', '[name=symbol]'] : d.twitter && !xLink(d.twitter) ? ['For X, use a handle like @name or a link to a post.', '[name=twitter]'] : null;
+    let miss = !art.logo ? ['Add a profile picture.', '#f-logo'] : !d.name ? ['Give the coin a name.', '[name=name]'] : !d.symbol ? ['Give the coin a ticker.', '[name=symbol]'] : null;
+    const odd = SOCIAL.find((k) => d[k] && !readLink(k, d[k])); if (!miss && odd) miss = [wrongLink(odd), `[name=${odd}]`];
     if (miss) { tell('down', miss[0]); $(miss[1]).focus(); return; }
     busy = true; paint();
     let swapped = false;

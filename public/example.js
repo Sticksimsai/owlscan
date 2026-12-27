@@ -45,14 +45,25 @@ function build([key, name, symbol, days, from, to, wild, seed, holders, dev, top
     trail: day.filter((_, i) => i % step === 0 || i === day.length - 1).map((c, i, a) => [i === a.length - 1 ? 0 : (now - c.time) / 60, c.close]),
     checks: [{ level: 'ok', label: 'Supply is fixed', detail: 'Mint authority is revoked' }, { level: 'ok', label: 'Wallets can’t be frozen', detail: 'Freeze authority is revoked' }, { level: top > 25 ? 'warn' : 'ok', label: `Top holders own ${top.toFixed(1)}%`, detail: 'Share held by the largest wallets' }, { level: 'ok', label: `Dev holds ${dev.toFixed(2)}%`, detail: 'Creator wallet balance' }, { level: 'ok', label: 'First token from this dev', detail: '71% organic volume' }],
   };
-  return { t, five, one, r: random(seed + 1) };
+  return { t, five, one, r: random(seed + 1), base: price, n: { m5: 1, h1: 12, h6: 72, h24: 288 } };
 }
 const load = (key) => { if (!built.has(key)) { const c = COINS.find((x) => x[0] === key); if (!c) return null; built.set(key, build(c)); } return built.get(key); };
 
 const SORT = { age: (t) => t.createdAt, mcap: (t) => t.mcap, liquidity: (t) => t.liquidity, holders: (t) => t.holders, volume: (t, w) => t.stats[w].volume, change: (t, w) => t.stats[w].change };
-export function exampleCoins({ window: w = 'h24', sort = 'age', dir = 'desc', show = '' }) {
+export function exampleCoins({ window: w = 'h24', sort = 'age', dir = 'desc', show = '', movers: m = w }) {
   const all = COINS.map((c) => load(c[0]).t), key = SORT[sort] || SORT.age, k = dir === 'asc' ? 1 : -1;
-  return { rows: all.filter((t) => show !== 'graduated' || t.audit.devGrads).sort((a, b) => (key(a, w) - key(b, w)) * k), movers: [...all].sort((a, b) => b.stats[w].change - a.stats[w].change).slice(0, 3) };
+  return { rows: all.filter((t) => show !== 'graduated' || t.audit.devGrads).sort((a, b) => (key(a, w) - key(b, w)) * k), movers: [...all].sort((a, b) => b.stats[m].change - a.stats[m].change) };
+}
+
+// Nudges the made-up prices, so the example pages move the way real ones do. They never drift far from where they started.
+export function exampleTick(only) {
+  for (const [key, c] of built) {
+    if ((only && key !== only) || (!only && c.r() > 0.6)) continue;
+    const { t, five, one } = c, price = t.price * (1 + (c.r() - 0.5) * 0.016 + (c.base / t.price - 1) * 0.12);
+    t.price = price; t.mcap = t.fdv = price * SUPPLY;
+    for (const x of [five.at(-1), one.at(-1)]) { x.close = price; x.high = Math.max(x.high, price); x.low = Math.min(x.low, price); }
+    for (const w in c.n) t.stats[w].change = (price / five.at(-Math.min(c.n[w], five.length)).open - 1) * 100;
+  }
 }
 
 const SIZE = { '1m': 0, '5m': 1, '15m': 3, '1h': 12, '4h': 48, '1d': 288 };
@@ -85,6 +96,6 @@ export function exampleApi(key) {
       return Array.from({ length: 30 }, () => { time -= 4000 + r() * 70000; const buy = r() < 0.56, m = Math.max(0, c.one.length - 1 - Math.floor((Date.now() - time) / 60000)), price = c.one[m].close, usd = 8 + r() ** 3 * 900; return { time, side: buy ? 'buy' : 'sell', usd, amount: usd / price, price, wallet: `Wallet ${1 + Math.floor(r() * 80)}`, tx: null }; });
     }
     return { token: t, pools: [{ dex: t.dex, base: t.symbol, quote: 'PUMP', price: t.price, liquidity: t.liquidity, volume: t.stats.h24.volume, txns: t.stats.h24.buys + t.stats.h24.sells, createdAt: t.createdAt, address: null }], devPct: t.audit.devHolds, split: { locked: true, treasury: true }, claims: false,
-      profile: { logo: t.icon, banner: t.banner, description: key === 'pve' ? 'Players vs environment. Everyone against the slop, nobody against each other.' : 'An example coin. Yours gets a page just like this one.' } };
+      profile: { ...(key === 'pve' ? { twitter: 'https://x.com/PumpScreenerApp' } : {}), logo: t.icon, banner: t.banner, description: key === 'pve' ? 'Players vs environment. Everyone against the slop, nobody against each other.' : 'An example coin. Yours gets a page just like this one.' } };
   };
 }

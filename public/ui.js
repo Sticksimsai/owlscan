@@ -1,3 +1,5 @@
+import { ICONS } from './icons.js';
+import { LINKS, SOCIAL, readLink } from './links.js';
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -77,3 +79,7 @@ export function toggleWatch(m) {
   toast(watch.has(m) ? 'Added to watchlist' : 'Removed from watchlist');
 }
 export const table = (heads, rows) => `<div class="scroll"><table><thead><tr>${heads.map(([h, c = '']) => `<th class="${c}">${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+
+/* social links */
+export const glyph = (k, size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${ICONS[k]}"/></svg>`;
+export const socials = (p) => SOCIAL.filter((k) => p?.[k]).map((k) => { const l = readLink(k, p[k]); return l ? `<a class="soc" href="${esc(l.url)}" target="_blank" rel="noopener nofollow" title="${LINKS[k].name}: ${esc(l.label)}" aria-label="${LINKS[k].name}: ${esc(l.label)}">${glyph(k)}</a>` : ''; }).join('');
