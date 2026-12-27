@@ -21,11 +21,26 @@ export async function coins(el, ctx) {
   if (!WIN[st.window]) st.window = 'h24';
   const view = () => (st.show === 'graduated' ? 'graduated' : st.sort);
   const seg = (label, attr, list, on) => `<div class="seg" role="group" aria-label="${label}">${Object.entries(list).map(([k, l]) => `<button data-${attr}="${k}" aria-pressed="${k === on}">${l}</button>`).join('')}</div>`;
-  el.innerHTML = `<div class="head"><div><h1>Coins launched on PumpScreener</h1><p>Launching costs $100. It keeps the slop out and pays back people who lose.</p></div></div>
-  <div class="sum" id="sum"></div><section id="here"></section>
+  el.innerHTML = `<section class="hero"><div class="pitch"><h1>Slop stops here.</h1><p>Launching a coin costs $100. That keeps throwaway coins out, and the money goes into a treasury for people who lose.</p><div class="row"><a class="btn go" href="/launch">Launch a coin</a><a class="btn" href="/docs">How it works</a></div></div>
+  <div class="film"><video id="film" src="/film.mp4" poster="/film.jpg" muted loop playsinline preload="metadata" aria-label="PumpScreener in 30 seconds: launching costs $100, which stops slop. Fees are split 50/50, and the treasury pays part back to people who lose."></video><button id="play" class="play" aria-label="Pause the video"></button></div>
+  <div class="stats" id="sum">${['Treasury', 'Coins launched', '24h volume', 'Paid back'].map((k) => `<div><span>${k}</span><b>–</b></div>`).join('')}</div></section>
+  <section id="here"></section>
   <div id="list"><div class="bar">${seg('View', 'view', VIEWS, view())}${seg('Time window', 'win', WIN, st.window)}</div>
   <div class="scroll"><table><thead id="th"></thead><tbody id="tb"><tr><td colspan="10" style="padding:0">${skeleton(7)}</td></tr></tbody></table></div></div>`;
-  let n = 0;
+  let n = 0, coinsNow = null, money = null;
+  function stats() {
+    const v = [money?.open ? usd(money.usd) : '–', coinsNow ? count(coinsNow.totals.coins) : '–', coinsNow ? usd(coinsNow.totals.volume) : '–', money?.open ? usd(money.refunded) : '–'];
+    $$('#sum b').forEach((b, i) => { b.innerHTML = v[i]; });
+  }
+  const treasury = async () => { money = await api('/api/treasury').catch(() => money); if (ctx.live()) stats(); };
+  // Plays only while it's on screen, and never by itself for people who prefer less motion.
+  const film = $('#film'), play = $('#play');
+  let wanted = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const face = () => { play.dataset.on = film.paused ? '' : '1'; play.setAttribute('aria-label', film.paused ? 'Play the video' : 'Pause the video'); };
+  film.onplay = film.onpause = face; face();
+  play.onclick = () => { wanted = film.paused; wanted ? film.play().catch(() => {}) : film.pause(); };
+  const eye = new IntersectionObserver(([e]) => { e.isIntersecting && wanted ? film.play().catch(() => {}) : film.pause(); }, { threshold: 0.15 });
+  eye.observe(film); ctx.onLeave(() => eye.disconnect());
   async function load(user) {
     const id = ++n;
     const q = new URLSearchParams(Object.entries(st).filter(([, v]) => v));
@@ -33,15 +48,15 @@ export async function coins(el, ctx) {
     try {
       const d = await api(`/api/coins?${q}`);
       if (!ctx.live() || id !== n) return;
+      coinsNow = d; stats();
       if (!d.totals.coins) {
-        $('#sum').hidden = true; $('#here').innerHTML = '';
-        $('#list').innerHTML = `<div class="first"><h2>No coins yet. Yours can be the first.</h2><p>It costs $100, which goes to people who lose. Your picture, banner and X are on its page the moment it goes live.</p><a class="btn light" href="/launch">Launch a coin</a></div>`;
+        $('#here').innerHTML = '';
+        $('#list').innerHTML = `<div class="first"><h2>No coins yet. Yours can be the first.</h2><p>Your picture, banner and X are on its page the moment it goes live.</p></div>`;
         return;
       }
       if (!$('#th')) return; // the first coin just arrived; the next visit draws the table
       $('#th').innerHTML = heads(st);
       $('#tb').innerHTML = d.rows.length ? rows(d.rows, st.window) : `<tr><td colspan="10">${msg('Nothing has graduated yet', 'Coins move here once they fill their Pump.fun curve.')}</td></tr>`;
-      $('#sum').innerHTML = [['Coins launched', count(d.totals.coins)], [`${WIN[st.window]} volume`, usd(d.totals.volume)], ['Combined market cap', usd(d.totals.mcap)], ['Graduated', count(d.totals.graduated)]].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
     } catch (e) { if (ctx.live() && $('#tb') && !$('#tb tr[data-href]')) $('#tb').innerHTML = `<tr><td colspan="10">${msg('Couldn’t load coins', e.message, true)}</td></tr>`; }
   }
   async function newest() {
@@ -58,7 +73,7 @@ export async function coins(el, ctx) {
     else return;
     press(); load(true);
   };
-  newest(); await load(); ctx.every(10_000, () => load()); ctx.every(20_000, newest);
+  treasury(); ctx.every(30_000, treasury); newest(); await load(); ctx.every(10_000, () => load()); ctx.every(20_000, newest);
 }
 
 export async function watchlist(el, ctx) {
