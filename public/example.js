@@ -95,7 +95,7 @@ export function exampleApi(key) {
       let time = Date.now() - 9000;
       return Array.from({ length: 30 }, () => { time -= 4000 + r() * 70000; const buy = r() < 0.56, m = Math.max(0, c.one.length - 1 - Math.floor((Date.now() - time) / 60000)), price = c.one[m].close, usd = 8 + r() ** 3 * 900; return { time, side: buy ? 'buy' : 'sell', usd, amount: usd / price, price, wallet: `Wallet ${1 + Math.floor(r() * 80)}`, tx: null }; });
     }
-    return { token: t, pools: [{ dex: t.dex, base: t.symbol, quote: 'PUMP', price: t.price, liquidity: t.liquidity, volume: t.stats.h24.volume, txns: t.stats.h24.buys + t.stats.h24.sells, createdAt: t.createdAt, address: null }], devPct: t.audit.devHolds, split: { locked: true, treasury: true }, claims: false,
+    return { token: t, pools: [{ dex: t.dex, base: t.symbol, quote: 'PUMP', price: t.price, liquidity: t.liquidity, volume: t.stats.h24.volume, txns: t.stats.h24.buys + t.stats.h24.sells, createdAt: t.createdAt, address: null }], devPct: t.audit.devHolds, split: { locked: true, treasury: 10_000 }, claims: false,
       profile: { ...(key === 'pve' ? { twitter: 'https://x.com/PumpScreenerApp' } : {}), logo: t.icon, banner: t.banner, description: key === 'pve' ? 'Players vs environment. Everyone against the slop, nobody against each other.' : 'An example coin. Yours gets a page just like this one.' } };
   };
 }

@@ -48,8 +48,8 @@ export async function token(el, ctx) {
     document.title = `${t.symbol}${t.mcap ? ` $${compact(t.mcap)}` : ''} | PumpScreener`;
     put('#strip', [['Holders', count(t.holders)], ['24h volume', usd(t.stats.h24.volume)], ['Liquidity', usd(t.liquidity)], ['Price', price(t.price)], ['Top holders', t.audit.top == null ? '–' : `${t.audit.top.toFixed(1)}%`], ['Dev holds', t.audit.devHolds == null ? '–' : `${t.audit.devHolds.toFixed(1)}%`], ['Age', ago(t.createdAt)]].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join(''));
     put('#about', `<div class="in2"><h2>${esc(t.name)}</h2>${pr?.description ? `<p>${esc(pr.description)}</p>` : ''}
-      <div class="row">${eg ? '' : copyBtn(t.mint)} ${flags(t)} ${d.split?.locked && d.split.treasury ? '<a class="tag ok" href="/docs#fees" title="Read from the chain">50/50 fees locked</a>' : ''} ${d.devPct ? `<span class="tag" title="Bought by the creator in the launch transaction">Dev bought ${esc(String(d.devPct))}% at launch</span>` : ''} ${t.launchpad ? `<span class="tag">${esc(t.launchpad)}</span>` : ''}</div>
-      ${eg ? '' : `<div class="row small"><span class="dim">Your coin?</span> <a class="lnk" href="/claim/${esc(mint)}">Edit its page</a> <button class="lnk" data-claim>Pay out fees</button> <span id="claimed" role="status"></span></div>`}</div>`);
+      <div class="row">${eg ? '' : copyBtn(t.mint)} ${flags(t)} ${d.split?.locked && d.split.treasury === 10_000 ? '<a class="tag ok" href="/docs#fees" title="Read from the chain. Half is for refunds, half is for the creator, then the pool">Fees go to the treasury</a>' : ''} ${d.devPct ? `<span class="tag" title="Bought by the creator in the launch transaction">Dev bought ${esc(String(d.devPct))}% at launch</span>` : ''} ${t.launchpad ? `<span class="tag">${esc(t.launchpad)}</span>` : ''} ${d.liquidity?.started ? `<a class="tag ok" href="/docs#pool" title="Bought and added from this coin’s own fees, then locked for good">${d.liquidity.added ? `${compact(d.liquidity.added)} PUMP added to its pool` : 'Half its fees go to its pool'}</a>` : ''} ${d.liquidity?.creator.paid ? `<a class="tag" href="/docs#claim">${compact(d.liquidity.creator.paid)} PUMP paid to creator</a>` : ''}</div>
+      ${eg ? '' : `<div class="row small"><span class="dim">Your coin?</span> <a class="lnk" href="/claim/${esc(mint)}">Edit its page</a> <button class="lnk" data-claim>Collect fees</button> <span id="claimed" role="status"></span></div>`}</div>`);
     if (note && !eg) $('#claimed').innerHTML = note;
     put('#wins', [['m5', '5m'], ['h1', '1h'], ['h6', '6h'], ['h24', '24h']].map(([k, w]) => `<button data-win="${k}" aria-pressed="${k === st.win}"><span>${w}</span>${pct(t.stats[k].change)}</button>`).join(''));
     const s = t.stats[st.win];
@@ -143,7 +143,7 @@ export async function token(el, ctx) {
       tell('<span class="dim">Connect a wallet</span>'); const w = await connect();
       tell('<span class="dim">Checking for fees</span>'); const p = await post('/api/treasury/claim', { wallet: w.address, mint });
       tell('<span class="dim">Approve it in your wallet</span>'); const r = await post('/api/treasury/submit', { id: p.id, tx: await w.signTx(p.tx) });
-      tell(r.status === 'paid' ? `<span class="up">Paid out.</span> ${txLink(r.tx)}` : '<span class="warn">Still confirming. Check your wallet in a minute.</span>');
+      tell(r.status === 'paid' ? `<span class="up">Collected into the treasury. The creator’s half is paid from there.</span> ${txLink(r.tx)}` : '<span class="warn">Still confirming. Check your wallet in a minute.</span>');
     } catch (e) { tell(`<span class="down">${esc(why(e, 'Nothing was sent.'))}</span>`); }
     claiming = false;
   }

@@ -5,7 +5,7 @@ Launch a Solana coin with its picture, banner and links already in place, then f
 ## How a launch works
 
 1. The dev fills in the coin and adds a picture and banner.
-2. The server builds one transaction: $100 in SOL to the treasury, create the coin on Pump.fun paired with $PUMP at a 1% creator fee, and lock that fee 50/50 between the creator and the treasury. It is simulated on the real chain before anyone signs.
+2. The server builds one transaction: $100 in SOL to the treasury, create the coin on Pump.fun paired with $PUMP at a 1% creator fee, and send that fee to the treasury, locked. It is simulated on the real chain before anyone signs.
 3. If any part fails, all of it fails and no fee is taken.
 
 The very first launch also creates a small lookup table (one extra signature). It is frozen, saved and reused.
@@ -16,6 +16,15 @@ The very first launch also creates a small lookup table (one extra signature). I
 - Trades of every coin launched here are read from the chain into `trades.jsonl`.
 - Weeks close on Monday 00:00 UTC. Half the treasury is shared between wallets that ended the week down, by loss size, never more than the loss, nothing under $1.
 - **You send them.** After a week closes, open `/payouts`, check the list, connect the treasury wallet and approve. The treasury's key is never on the server. A refund is written down before it is sent, so nobody is paid twice.
+
+## Creators and pools
+
+- Pump.fun lets a coin's fee split be set only once, so all of the 1% goes to the treasury. Half stays there for refunds. The other half is the creator's until the coin graduates, then the coin's own PumpSwap pool's.
+- **You hold creators' money until you send it.** On `/payouts`, press **Pay creators** and **Add to pool** regularly. Both amounts are kept out of the refund pot.
+- Fees reach the treasury when someone presses **Collect fees** on the coin's page.
+- What was earned before and after graduation is told apart by which account it came from (`divide` in `lib/liquidity.js`), so collecting late never costs a creator anything.
+- A pool top-up buys the coin with about half the money, adds both sides to the pool and burns the pool tokens. It can't be undone. It is capped at 5% of the pool and refused if the price moves more than 2%.
+- `creators.jsonl` and `liquidity.jsonl` are the only record of what has been sent. Back them up: without them the site would think nothing has been paid.
 
 Known limit: someone can fake a loss by trading between two of their own wallets. Look at the biggest wallets before you approve.
 
