@@ -28,7 +28,7 @@ async function fit(file, { w, h }) {
 export async function launch(el, ctx) {
   let draft = {}; try { draft = JSON.parse(localStorage.getItem(KEEP)) || {}; } catch { /* none */ }
   const art = { logo: null, banner: null };
-  let cost = { open: false, usd: 100, sol: null }, busy = false;
+  let cost = { open: false, usd: 100, sol: null, loading: true }, busy = false;
   if (draft.symbol) draft.symbol = draft.symbol.replace(/^\$+/, '');
   const v = (k) => esc(draft[k] || '');
   const file = (k) => `<input type="file" id="f-${k}" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="${ART[k].label}">`;
@@ -74,7 +74,7 @@ for (const k of SOCIAL) { const l = d[k] ? readLink(k, d[k]) : null, e = $(`#s-$
     $('#devsay').textContent = pct ? 'You get in first, in the same transaction as the launch. Your coin’s page will show it.' : 'Optional, up to 3% of supply.';
     $('#sol').textContent = cost.sol == null ? '' : `about ${sol(cost.sol)}`;
     $('#need').innerHTML = [['Picture', art.logo], ['Name', d.name], ['Ticker', d.symbol]].map(([t, ok]) => `<li class="${ok ? 'ok' : ''}">${ok ? TICK : '<i></i>'}${t}<span class="sr">${ok ? ' added' : ' missing'}</span></li>`).join('');
-    go.textContent = busy ? 'Launching' : cost.open ? `Launch for $${cost.usd}${pct ? ` + ${sol(each)}` : ''}` : 'Launches open soon';
+    go.textContent = busy ? 'Launching' : cost.open ? `Launch for $${cost.usd}${pct ? ` + ${sol(each)}` : ''}` : cost.loading ? 'Loading the price' : 'Launches open soon';
     go.disabled = busy || !cost.open;
   }
   const keep = () => { try { localStorage.setItem(KEEP, JSON.stringify(data())); } catch { /* private mode */ } };
