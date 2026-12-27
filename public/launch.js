@@ -1,5 +1,6 @@
 import { $, api, esc } from './ui.js';
 import { connect, post, why } from './connect.js';
+import { xLink } from './xlink.js';
 
 const KEEP = 'pumpscreener:draft';
 const TEXT = ['name', 'symbol', 'description', 'twitter'];
@@ -34,7 +35,7 @@ export async function launch(el, ctx) {
     <fieldset><legend>Look</legend><div class="art">${drop('logo')}${drop('banner')}</div></fieldset>
     <fieldset><legend>Coin</legend><div class="two">${input('name', 'Name', 'PVE', 'maxlength="32" required')}${input('symbol', 'Ticker', 'PVE', 'maxlength="11" required autocapitalize="characters"')}</div>
       <label>Description<textarea name="description" maxlength="280" placeholder="What is this coin about?">${v('description')}</textarea></label></fieldset>
-    <fieldset><legend>Links</legend><div class="two">${input('twitter', 'X', '@handle', 'maxlength="200"')}<label>Website<span class="locked"><svg width="12" height="14" viewBox="0 0 6 7" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><path d="M1 0h4v3h1v4H0V3h1zM2 1v2h2V1z" fill-rule="evenodd"/></svg>Its page here</span></label></div>
+    <fieldset><legend>Links</legend><div class="two">${input('twitter', 'X', '@handle or post link', 'maxlength="200" autocapitalize="off" autocorrect="off" spellcheck="false"')}<label>Website<span class="locked"><svg width="12" height="14" viewBox="0 0 6 7" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><path d="M1 0h4v3h1v4H0V3h1zM2 1v2h2V1z" fill-rule="evenodd"/></svg>Its page here</span></label></div>
       <p class="dim small">Every coin’s website is locked to its PumpScreener page, so nobody can point buyers somewhere else.</p></fieldset>
   </form>
   <aside><section class="box preview" aria-label="Preview"><div class="cover" id="p-banner"></div><div class="who"><span class="ic big" id="p-logo">?</span><div><b id="p-name">Your coin</b><span class="dim" id="p-symbol">$TICKER</span></div></div><p id="p-desc" class="dim"></p><div class="row" id="p-links"></div></section>
@@ -48,7 +49,7 @@ export async function launch(el, ctx) {
     $('#p-name').textContent = d.name || 'Your coin';
     $('#p-symbol').textContent = `$${(d.symbol.replace(/^\$/, '') || 'TICKER').toUpperCase()}`;
     $('#p-desc').textContent = d.description;
-    $('#p-links').innerHTML = `<span class="tag">Website</span>${d.twitter ? '<span class="tag">X</span>' : ''}`;
+    $('#p-links').innerHTML = `<span class="tag">Website</span>${d.twitter ? `<span class="tag">${esc(xLink(d.twitter)?.label || 'X link not recognised')}</span>` : ''}`;
     for (const [k, id] of [['logo', '#p-logo'], ['banner', '#p-banner']]) {
       $(id).style.backgroundImage = art[k] ? `url(${art[k].url})` : ''; $(id).classList.toggle('has', !!art[k]);
       const box = $(`[data-drop=${k}]`); box.style.backgroundImage = art[k] ? `url(${art[k].url})` : ''; box.classList.toggle('has', !!art[k]);

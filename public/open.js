@@ -1,7 +1,7 @@
 import { $, api, esc, msg, skeleton, icon, short } from './ui.js';
 import { connect, post, why } from './connect.js';
 
-const INPUTS = [['logo', 'Picture link', 'https://'], ['banner', 'Banner link', 'https://'], ['twitter', 'X', '@handle']];
+const INPUTS = [['logo', 'Picture link', 'https://'], ['banner', 'Banner link', 'https://'], ['twitter', 'X', '@handle or post link']];
 export async function claim(el, ctx) {
   const mint = ctx.arg;
   el.innerHTML = skeleton(8);

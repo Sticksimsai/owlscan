@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { MINT, WALLET, SIGN, LIST, SIGNER, DEV, down, chain } from './mock.js';
+import { xLink } from '../public/xlink.js';
 Object.assign(process.env, { NODE_ENV: 'test', FEE_WALLET: WALLET, SOLANA_RPC_URL: 'https://rpc.test', PUBLIC_URL: 'https://owl.test' });
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'owl-'));
 // Coins launched here, using the mock feed's mints so they have live numbers.
@@ -294,4 +295,15 @@ test('a week closes once, refunds are signed by the treasury wallet and never se
     assert.equal((await post('/api/treasury/payout', { wallet: WALLET, round: r.id })).body.done, true, 'nothing left to pay');
     assert.ok(treasury.getRounds()[0].payouts.every((x) => x.status === 'paid' && x.tx));
   } finally { Date.now = now; }
+});
+
+test('the X box takes a handle or a post link', () => {
+  const url = (v) => xLink(v)?.url ?? null;
+  for (const v of ['pve', '@pve', 'x.com/pve', 'https://twitter.com/pve?s=21', 'http://www.x.com/@pve/', 'https://x.com/pve/media']) assert.equal(url(v), 'https://x.com/pve', v);
+  for (const v of ['https://x.com/pve/status/1234567890123456789', 'mobile.twitter.com/pve/status/1234567890123456789?s=20&t=ab', 'https://x.com/pve/status/1234567890123456789/photo/1']) assert.equal(url(v), 'https://x.com/pve/status/1234567890123456789', v);
+  assert.equal(xLink('https://x.com/pve/status/12').label, 'Post by @pve');
+  assert.equal(url('https://x.com/i/status/12'), 'https://x.com/i/status/12');
+  assert.equal(url('https://x.com/i/communities/12'), 'https://x.com/i/communities/12');
+  for (const v of ['', 'https://evil.com/x.com/pve', 'https://x.com.evil.com/pve', 'https://x.com@evil.com/pve', 'javascript:alert(1)', 'x.com/home', 'x.com/search?q=a', 'x.com/pve/status/abc', 'x.com/', 'two words']) assert.equal(url(v), null, v);
+  for (const v of ['@pve', 'https://x.com/pve/status/12']) assert.equal(url(url(v)), url(v), 'saving twice changes nothing');
 });
