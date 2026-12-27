@@ -2,17 +2,20 @@ import { $, $$, api, esc, msg, icon, usd, short, toast, toggleWatch } from './ui
 import { coins, watchlist } from './screener.js';
 import { token } from './token.js';
 import { walletPage, txPage } from './wallet.js';
-import { claim, developers } from './open.js';
+import { claim } from './open.js';
+import { treasury, payouts } from './treasury.js';
+import { docs } from './docs.js';
 import { launch } from './launch.js';
 
 const main = $('#main');
-let stop = null, seq = 0;
+let stop = null, seq = 0, path = location.pathname;
 const ROUTES = [
   [/^\/$/, coins, 'Coins'], [/^\/launch$/, launch, 'Launch a coin'], [/^\/watchlist$/, watchlist, 'Watchlist'],
   [/^\/token\/(\w+)$/, token, 'Token'], [/^\/(?:wallet|account)\/(\w+)$/, walletPage, 'Wallet'], [/^\/tx\/(\w+)$/, txPage, 'Transaction'],
-  [/^\/claim\/(\w+)$/, claim, 'Edit profile'], [/^\/developers$/, developers, 'Developers'],
+  [/^\/claim\/(\w+)$/, claim, 'Edit profile'], [/^\/treasury$/, treasury, 'Treasury'], [/^\/payouts$/, payouts, 'Send refunds'], [/^\/docs$/, docs, 'Docs'],
 ];
 async function render() {
+  path = location.pathname;
   stop?.(); stop = null;
   const id = ++seq;
   const hit = ROUTES.map(([re, fn, name]) => [location.pathname.match(re), fn, name]).find(([m]) => m);
@@ -28,8 +31,8 @@ async function render() {
   try { await hit[1](main, { arg: hit[0][1], live, every, onLeave: (f) => done.push(f) }); }
   catch (e) { if (live()) main.innerHTML = msg(e.status === 404 ? 'Nothing here' : 'Couldn’t load this page', e.message, e.status !== 404); }
 }
-export function go(url) { history.pushState(null, '', url); closeResults(); render(); scrollTo(0, 0); }
-addEventListener('popstate', render);
+export function go(url) { history.pushState(null, '', url); closeResults(); scrollTo(0, 0); render(); }
+addEventListener('popstate', () => { if (location.pathname !== path || !location.hash) render(); });
 
 document.addEventListener('click', (e) => {
   const el = e.target;
@@ -38,7 +41,7 @@ document.addEventListener('click', (e) => {
   if (el.closest('[data-retry]')) return render();
   const a = el.closest('a');
   if (a) {
-    if (a.origin === location.origin && !a.target && !e.metaKey && !e.ctrlKey && !e.shiftKey && !a.hash) { e.preventDefault(); go(a.pathname + a.search); }
+    if (a.origin === location.origin && !a.target && !e.metaKey && !e.ctrlKey && !e.shiftKey && !(a.hash && a.pathname === location.pathname)) { e.preventDefault(); go(a.pathname + a.search + a.hash); }
     return;
   }
   if (el.closest('button,input,select,label')) return;
@@ -73,11 +76,4 @@ q.addEventListener('keydown', (e) => {
 $('#search').addEventListener('submit', (e) => { e.preventDefault(); clearTimeout(deb); const on = $('a.on', box); if (on) { q.value = ''; go(on.pathname); } else lookup(true); });
 addEventListener('keydown', (e) => { if (e.key === '/' && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); q.focus(); } });
 
-async function status() {
-  try {
-    const s = await api('/api/status');
-    const slow = Object.values(s.sources).includes('slow');
-    $('#sources').innerHTML = `${slow ? '<span class="warn">Some data is delayed</span>' : '<span class="up">All data live</span>'}, ${s.tokens.toLocaleString('en-US')} coin${s.tokens === 1 ? '' : 's'} launched`;
-  } catch { $('#sources').textContent = 'Can’t reach the server'; }
-}
-render(); setTimeout(status, 2500); setInterval(() => { if (!document.hidden) status(); }, 30_000);
+render();

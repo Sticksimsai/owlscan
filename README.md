@@ -4,14 +4,20 @@ Launch a Solana coin with its picture, banner and links already in place, then f
 
 ## How a launch works
 
-1. The dev fills in the coin and adds a picture and banner. Images are cropped in the browser.
-2. The server builds one transaction: pay $100 in SOL to `FEE_WALLET`, create the coin on Pump.fun, and make the first buy if there is one. It is simulated on the real chain before anyone signs.
-3. The dev signs. If any part fails, the whole transaction fails and no fee is taken.
-4. The launch is written to disk before it is sent, so a restart can't lose a paid launch.
+1. The dev fills in the coin and adds a picture and banner.
+2. The server builds one transaction: $100 in SOL to the treasury, create the coin on Pump.fun paired with $PUMP at a 1% creator fee, and lock that fee 50/50 between the creator and the treasury. It is simulated on the real chain before anyone signs.
+3. If any part fails, all of it fails and no fee is taken.
 
-The dev's wallet is the Pump.fun creator and keeps the creator fees. The coin's metadata link contains a hash of its profile, so the launch transaction also signs the profile. Later edits are free and signed by the same wallet.
+The very first launch also creates a small lookup table (one extra signature). It is frozen, saved and reused.
 
-The very first launch with a first buy also creates a small lookup table (one extra signature). It is frozen, saved and reused by every later launch.
+## How refunds work
+
+- `lib/losses.js` holds all the maths. It is pure and tested.
+- Trades of every coin launched here are read from the chain into `trades.jsonl`.
+- Weeks close on Monday 00:00 UTC. Half the treasury is shared between wallets that ended the week down, by loss size, never more than the loss, nothing under $1.
+- **You send them.** After a week closes, open `/payouts`, check the list, connect the treasury wallet and approve. The treasury's key is never on the server. A refund is written down before it is sent, so nobody is paid twice.
+
+Known limit: someone can fake a loss by trading between two of their own wallets. Look at the biggest wallets before you approve.
 
 ## Turn launches on
 
@@ -19,30 +25,11 @@ Launches stay off, and the button says so, until all three are set:
 
 | Variable | Use |
 |---|---|
-| `FEE_WALLET` | The Solana address that receives the $100. An address only, never a private key. |
-| `SOLANA_RPC_URL` | Your Solana RPC. |
-| `DATA_DIR` or a disk at `/data` | Launches, profiles and images. Back this up. |
+| `TREASURY_WALLET` | The treasury's Solana address (`FEE_WALLET` also works). An address only, never a private key. It is locked into every coin's fee split, so it can't be changed for coins already launched. |
+| `SOLANA_RPC_URL` | Your Solana RPC. Reading trades makes a lot of calls, so use a paid one. |
+| `DATA_DIR` or a disk at `/data` | Launches, images, trades, weekly rounds and payouts. Back this up. |
 
-Optional:
-
-| Variable | Use |
-|---|---|
-| `PUBLIC_URL` | The site's address, such as `https://yourdomain.com`. It goes into every coin's metadata permanently, so set it before the first launch and keep that domain. |
-| `LAUNCH_PRICE_USD` | Defaults to 100. |
-| `JUPITER_API_KEY` | Higher limits on the market feed. |
-| `MIRROR_URL` | Another PumpScreener to sync profiles from. |
-| `ADMIN_TOKEN` | Lets you hide a coin: `POST /v1/admin/hide` with `{ "mint": "…" }`. |
-
-## API
-
-```
-GET /v1/tokens/:mint               chain facts and profile
-GET /v1/tokens?mints=A,B           profiles for up to 100 mints
-GET /v1/profiles?since=TIME        profiles changed since a time
-GET /v1/profiles/export            signed log, one JSON object per line
-```
-
-60 requests a minute without a key, 600 with a free one from `/developers`. The API never passes on market data, because the feeds the website uses don't allow that.
+Optional: `PUBLIC_URL` (set it before the first launch, it goes into every coin permanently), `LAUNCH_PRICE_USD` (100), `JUPITER_API_KEY`, `ADMIN_TOKEN` (hide a coin with `POST /v1/admin/hide`).
 
 ## Run
 
@@ -55,6 +42,4 @@ npm test
 
 ## Credits
 
-Market data is powered by Jupiter. Charts, trades and pools are from GeckoTerminal. Charts are drawn with TradingView Lightweight Charts. Keep the credits in the footer visible and check each provider's terms.
-
-MIT licensed.
+Market data is powered by Jupiter. Charts and pools are from GeckoTerminal, drawn with TradingView Lightweight Charts. Keep the credits on the docs page and check each provider's terms.

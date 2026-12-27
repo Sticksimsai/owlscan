@@ -1,8 +1,8 @@
-import { $, $$, api, esc, msg, usd } from './ui.js';
+import { $, api, esc } from './ui.js';
 import { connect, post, why } from './connect.js';
 
 const KEEP = 'pumpscreener:draft';
-const TEXT = ['name', 'symbol', 'description', 'website', 'twitter', 'telegram', 'discord', 'buy'];
+const TEXT = ['name', 'symbol', 'description', 'website', 'twitter', 'telegram', 'discord'];
 const ART = { logo: { w: 512, h: 512, label: 'Profile picture', hint: 'Square' }, banner: { w: 1500, h: 500, label: 'Banner', hint: '3:1, wide' } };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const sol = (n) => (n == null ? '–' : `${n.toFixed(n < 1 ? 4 : 3)} SOL`);
@@ -29,17 +29,15 @@ export async function launch(el, ctx) {
   const v = (k) => esc(draft[k] || '');
   const input = (k, label, ph, extra = '') => `<label>${label}<input name="${k}" value="${v(k)}" placeholder="${ph}" ${extra}></label>`;
   const drop = (k) => `<div class="drop ${k}" data-drop="${k}"><input type="file" id="f-${k}" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="${ART[k].label}"><label for="f-${k}"><b>${ART[k].label}</b><span>${ART[k].hint}${k === 'banner' ? ', optional' : ''}</span></label></div>`;
-  el.innerHTML = `<div class="head"><div><h1>Launch a coin</h1><p>Goes live on Pump.fun with its picture, banner and links already on its page.</p></div></div>
+  el.innerHTML = `<div class="head"><div><h1>Launch a coin</h1><p>Goes live on Pump.fun, paired with PUMP, with its picture, banner and links already on its page.</p></div></div>
   <div class="cols launch"><form class="box form" id="f" novalidate>
     <fieldset><legend>Look</legend><div class="art">${drop('logo')}${drop('banner')}</div></fieldset>
     <fieldset><legend>Coin</legend><div class="two">${input('name', 'Name', 'Paper Lantern', 'maxlength="32" required')}${input('symbol', 'Ticker', 'LAMP', 'maxlength="11" required autocapitalize="characters"')}</div>
       <label>Description<textarea name="description" maxlength="280" placeholder="What is this coin about?">${v('description')}</textarea></label></fieldset>
     <fieldset><legend>Links</legend><div class="two">${input('twitter', 'X', '@handle', 'maxlength="200"')}${input('telegram', 'Telegram', '@group or t.me link', 'maxlength="200"')}${input('website', 'Website', 'Its PumpScreener page if left empty', 'maxlength="300"')}${input('discord', 'Discord', 'discord.gg/…', 'maxlength="200"')}</div></fieldset>
-    <fieldset><legend>First buy</legend><div class="buy"><div class="seg" role="group" aria-label="First buy amount">${['', '0.5', '1', '2'].map((n) => `<button type="button" data-buy="${n}">${n ? `${n} SOL` : 'None'}</button>`).join('')}</div><label class="inline"><input name="buy" inputmode="decimal" value="${v('buy')}" placeholder="Custom" aria-label="Custom first buy in SOL"><span>SOL</span></label></div>
-      <p class="dim small">Bought in the same transaction that creates the coin, so nobody gets in before you.</p></fieldset>
   </form>
   <aside><section class="box preview" aria-label="Preview"><div class="cover" id="p-banner"></div><div class="who"><span class="ic big" id="p-logo">?</span><div><b id="p-name">Your coin</b><span class="dim" id="p-symbol">$TICKER</span></div></div><p id="p-desc" class="dim"></p><div class="row" id="p-links"></div></section>
-  <section class="box pay"><dl id="cost"></dl><button class="btn go" id="go" disabled>Launch</button><p class="say" id="say" role="status"></p><p class="dim small">The fee and the launch are one transaction. If the launch fails, the $${cost.usd} isn’t taken. You stay the creator and keep the creator fees.</p></section></aside></div>`;
+  <section class="box pay"><dl id="cost"></dl><button class="btn go" id="go" disabled>Launch</button><p class="say" id="say" role="status"></p><p class="dim small">All $${cost.usd} goes to the <a class="lnk" href="/treasury">treasury</a>, which shares money back with people who lose. If the launch fails, it isn’t taken.</p></section></aside></div>`;
   const f = $('#f'), go = $('#go'), say = $('#say');
   const data = () => Object.fromEntries(TEXT.map((k) => [k, f.elements[k].value.trim()]));
   const tell = (cls, html) => { say.className = `say ${cls}`; say.innerHTML = html; };
@@ -54,9 +52,7 @@ export async function launch(el, ctx) {
       $(id).style.backgroundImage = art[k] ? `url(${art[k].url})` : ''; $(id).classList.toggle('has', !!art[k]);
       const box = $(`[data-drop=${k}]`); box.style.backgroundImage = art[k] ? `url(${art[k].url})` : ''; box.classList.toggle('has', !!art[k]);
     }
-    const buy = Number(d.buy) || 0;
-    $$('[data-buy]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.buy === d.buy));
-    $('#cost').innerHTML = [['Launch and profile', `$${cost.usd} <span class="dim">${sol(cost.sol)}</span>`], ...(buy ? [['First buy', `${usd(cost.solPrice ? buy * cost.solPrice : null)} <span class="dim">${sol(buy)}</span>`]] : []), ['Network costs', '<span class="dim">Shown in your wallet</span>']].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+    $('#cost').innerHTML = [['Launch', `$${cost.usd} <span class="dim">${sol(cost.sol)}</span>`], ['Network costs', '<span class="dim">Shown in your wallet</span>'], ['Creator fee', '1% of trades'], ['You keep', 'Half, paid in PUMP']].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
     go.textContent = busy ? 'Working' : cost.open ? `Launch for $${cost.usd}` : 'Launches open soon';
     go.disabled = busy || !cost.open;
   }
@@ -80,7 +76,6 @@ export async function launch(el, ctx) {
     z.ondragleave = () => z.classList.remove('over');
     z.ondrop = (e) => { e.preventDefault(); z.classList.remove('over'); take(k, e.dataTransfer.files[0]); };
   }
-  el.onclick = (e) => { const b = e.target.closest('[data-buy]'); if (b && ctx.live()) { f.elements.buy.value = b.dataset.buy; paint(); keep(); } };
   go.onclick = start;
   const guard = (e) => { if (busy) e.preventDefault(); };
   addEventListener('beforeunload', guard); ctx.onLeave(() => { removeEventListener('beforeunload', guard); for (const a of Object.values(art)) if (a) URL.revokeObjectURL(a.url); });
@@ -100,7 +95,7 @@ export async function launch(el, ctx) {
       tell('dim', 'Checking the launch on Solana');
       let p = await post('/api/launch/prepare', body);
       if (p.setup) {
-        tell('dim', 'One-time setup for first buys on PumpScreener. It costs under 0.01 SOL, separate from the launch, and nobody has to do it again. Approve it in your wallet');
+        tell('dim', 'This is the first launch on PumpScreener, so there’s a one-time setup. It costs under 0.01 SOL, separate from the launch, and nobody has to do it again. Approve it in your wallet');
         await post('/api/launch/submit', { id: p.setup.id, tx: await w.signTx(p.setup.tx) });
         tell('dim', 'Setting up'); body.table = p.setup.table; p = null;
         for (let i = 0; i < 25 && !p; i++) { await wait(1500); try { p = await post('/api/launch/prepare', body); } catch (e) { if (e.status !== 425) throw e; } }

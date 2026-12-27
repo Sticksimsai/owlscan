@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PumpScreener</title>
-<meta name="description" content="Launch a Solana coin with its picture, banner and links already in place, then follow it live.">
+<meta name="description" content="Launch a Solana coin with its picture, banner and links already in place, then follow it live. Half of its fees go into a treasury for people who lose.">
 <meta name="theme-color" content="#000000">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon.png">
@@ -15,17 +15,25 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="top"><div class="page">
   <a class="brand" href="/" aria-label="PumpScreener home"><img src="/logo.svg" alt="" width="21" height="28"><span>PumpScreener</span></a>
-  <nav aria-label="Main"><a href="/">Coins</a><a href="/watchlist">Watchlist</a><a href="/developers">Developers</a></nav>
+  <nav aria-label="Main"><a href="/">Coins</a><a href="/treasury">Treasury</a><a href="/docs">Docs</a><a href="/watchlist">Watchlist</a></nav>
   <form class="search" id="search" role="search">
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="m11 11 3.500 3.500"/></svg>
     <input id="q" type="search" autocomplete="off" spellcheck="false" aria-label="Search coins, wallets or transactions" placeholder="Search coins or paste an address">
     <kbd>/</kbd>
     <div id="results" class="results" hidden></div>
   </form>
+  <a class="x" href="https://x.com/PumpScreenerApp" target="_blank" rel="noopener" aria-label="PumpScreener on X"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.2 2.300h3.400l-7.400 8.400L23 21.700h-6.800l-5.300-7-6.100 7H1.400l7.900-9L1 2.300h7l4.800 6.400zm-1.200 17.400h1.900L7.100 4.200h-2z"/></svg></a>
   <a class="btn light" href="/launch">Launch a coin</a>
 </div></header>
 <main id="main" tabindex="-1"></main>
-<footer><div class="page"><span id="sources">Checking data</span><span><a class="lnk" href="https://github.com/Sticksimsai/owlscan" target="_blank" rel="noopener">Open source</a> <a class="lnk" href="/developers">Free API</a></span><span>Data: <a class="lnk" href="https://jup.ag" target="_blank" rel="noopener">Powered by Jupiter</a>, <a class="lnk" href="https://www.geckoterminal.com" target="_blank" rel="noopener">GeckoTerminal</a>. Chart library by <a class="lnk" href="https://www.tradingview.com" target="_blank" rel="noopener">TradingView</a>.</span><span>Not financial advice. Checks are automated and can miss things.</span></div></footer>
+<footer><div class="page">
+  <div class="foot"><div class="fbrand"><a class="brand" href="/" aria-label="PumpScreener home"><img src="/logo.svg" alt="" width="33" height="44"><span>PumpScreener</span></a><p>Launch a coin with its page finished. Half its fees go into a treasury for people who lose.</p><a class="btn" href="https://x.com/PumpScreenerApp" target="_blank" rel="noopener"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.2 2.300h3.400l-7.400 8.400L23 21.700h-6.800l-5.300-7-6.100 7H1.400l7.900-9L1 2.300h7l4.800 6.400zm-1.200 17.400h1.900L7.100 4.200h-2z"/></svg>@PumpScreenerApp</a></div>
+  <div><h2>Coins</h2><a href="/launch">Launch a coin</a><a href="/">All coins</a><a href="/watchlist">Watchlist</a></div>
+  <div><h2>Treasury</h2><a href="/treasury">Balance and refunds</a><a href="/docs#refunds">Refund rules</a><a href="/docs#fees">Fees</a></div>
+  <div><h2>Learn</h2><a href="/docs">How it works</a><a href="/docs#risks">Risks</a><a href="/docs#credits">Data credits</a></div></div>
+  <div class="word" aria-hidden="true">PumpScreener</div>
+  <div class="legal"><span>© 2026 PumpScreener</span><span>Not financial advice. Coins can go to zero and refunds aren’t guaranteed.</span></div>
+</div></footer>
 <div id="toast" role="status" aria-live="polite"></div>
 <script type="module" src="/app.js"></script>
 </body>

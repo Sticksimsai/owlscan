@@ -1,4 +1,4 @@
-import { $, api, esc, msg, skeleton, icon, short, toast } from './ui.js';
+import { $, api, esc, msg, skeleton, icon, short } from './ui.js';
 import { connect, post, why } from './connect.js';
 
 const INPUTS = [['logo', 'Logo image link', 'https://'], ['banner', 'Banner image link', 'https://'], ['website', 'Website', 'https://'], ['twitter', 'X', 'https://x.com/'], ['telegram', 'Telegram', 'https://t.me/'], ['discord', 'Discord', 'https://discord.gg/']];
@@ -23,38 +23,5 @@ export async function claim(el, ctx) {
       if (ctx.live()) { say.className = 'say up'; say.innerHTML = `Published. <a class="lnk" href="/token/${esc(mint)}">See the profile</a>`; }
     } catch (err) { say.className = 'say down'; say.textContent = why(err); }
     btn.disabled = false;
-  };
-}
-
-export async function developers(el, ctx) {
-  const o = esc(location.origin);
-  const s = await api('/api/status').catch(() => ({}));
-  if (!ctx.live()) return;
-  el.innerHTML = `<div class="doc"><div class="head"><div><h1>Every coin launched here, by API</h1></div></div>
-  <p class="lead">Each coin launches with its picture, banner and links, signed by the wallet that launched it. Any terminal, bot or wallet can read them for free. The code and the data are open.</p>
-  <h2>Get a profile</h2><p>No key needed. Responses allow calls from any website.</p><pre>curl ${o}/v1/tokens/MINT</pre>
-  <pre>{
-  "mint": "MINT",
-  "onchain": { "supply": "1000000000000000", "decimals": 6, "mintAuthority": null, "freezeAuthority": null, "program": "token-2022" },
-  "profile": { "description": "…", "logo": "https://…", "banner": "https://…", "website": "https://…", "twitter": "https://x.com/…",
-               "telegram": null, "discord": null, "verifiedBy": "DEV_WALLET", "updatedAt": "2026-12-26T12:00:00.000Z" }
-}</pre><p><code>profile</code> is <code>null</code> for coins that weren’t launched here.</p>
-  <h2>Endpoints</h2><div class="scroll"><table><thead><tr><th class="l">Request</th><th class="l">Returns</th></tr></thead><tbody>
-  ${[['GET /v1/tokens/:mint', 'One token: chain facts and profile'], ['GET /v1/tokens?mints=A,B', 'Profiles for up to 100 mints'], ['GET /v1/profiles?since=TIME&limit=100', 'Profiles changed since a time, oldest first. Pass next back as since for the following page'], ['GET /v1/profiles/export', 'Every profile with its signed message and signature, one JSON object per line']].map(([a, b]) => `<tr><td class="l"><code>${esc(a)}</code></td><td class="l">${b}</td></tr>`).join('')}</tbody></table></div>
-  <h2>Limits and keys</h2><p>60 requests a minute without a key, 600 with one. Keys are free. Send yours as an <code>x-api-key</code> header.</p>
-  <div id="key"><button class="btn main" id="mk" ${s.claims ? '' : 'disabled'}>Create a key with your wallet</button><p class="say" id="say" role="status" style="margin-top:8px">${s.claims ? '' : '<span class="warn">Keys open soon. Storage is still being set up.</span>'}</p></div>
-  <h2>Check it yourself</h2><p>Each line in the export holds the exact fields the dev signed, their wallet and an Ed25519 signature. Coins launched here have a transaction instead: its metadata link contains a hash of the profile, so the launch itself is the signature. Either way you can prove a profile came from that wallet without trusting this site.</p>
-  <h2>Run your own copy</h2><p>Set <code>MIRROR_URL</code> to <code>${o}</code> and your copy pulls every profile each 10 minutes and checks each signature before saving it.</p>
-  <p><a class="btn" href="https://github.com/Sticksimsai/owlscan" target="_blank" rel="noopener">View the code on GitHub</a></p></div>`;
-  $('#mk').onclick = async (e) => {
-    const say = $('#say'); e.target.disabled = true; say.className = 'say dim'; say.textContent = 'Check your wallet';
-    try {
-      const w = await connect();
-      const { nonce, message } = await post('/v1/keys/prepare', { wallet: w.address });
-      const { key } = await post('/v1/keys/submit', { nonce, signature: await w.sign(message) });
-      if (!ctx.live()) return;
-      $('#key').innerHTML = `<div class="keybox"><code>${esc(key)}</code><button class="btn" id="cp">Copy</button></div><p class="dim">Save it now, it won’t be shown again. Creating another key replaces this one.</p>`;
-      $('#cp').onclick = () => navigator.clipboard.writeText(key).then(() => toast('Key copied'), () => toast('Couldn’t copy'));
-    } catch (err) { say.className = 'say down'; say.textContent = why(err); e.target.disabled = false; }
   };
 }

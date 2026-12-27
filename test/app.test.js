@@ -87,15 +87,6 @@ test('mirrors reject tampered profiles', async () => {
   assert.equal(reg.importLog(JSON.stringify({ ...line, issuedAt: later, profile: { website: 'https://scam.com' } })), 0);
   assert.equal(reg.importLog(JSON.stringify({ ...line, mint: LIST[3].id })), 0);
 });
-test('API keys raise the limit and bad ones are refused', async () => {
-  const a = (await post('/v1/keys/prepare', { wallet: DEV })).body;
-  const { key } = (await post('/v1/keys/submit', { nonce: a.nonce, signature: sign(a.message) })).body;
-  const call = (k) => fetch(`http://127.0.0.1:${server.address().port}/v1`, { headers: { 'x-api-key': k } });
-  const ok = await call(key);
-  assert.equal(ok.headers.get('x-ratelimit-limit'), '600'); assert.equal(ok.headers.get('access-control-allow-origin'), '*');
-  assert.equal((await call('owl_nope')).status, 401);
-  assert.ok(!fs.readFileSync(path.join(process.env.DATA_DIR, 'keys.jsonl'), 'utf8').includes(key), 'only a hash is stored');
-});
 test('nothing public names a paid provider', async () => {
   const text = JSON.stringify((await get('/api/status')).body) + JSON.stringify((await get(`/v1/tokens/${MINT}`)).body);
   assert.ok(!/solscan|dexscreener|helius|chainstack|rpc|jupiter/i.test(text));
@@ -118,7 +109,7 @@ test('checks', () => {
 
 /* ---------- $100 launches ---------- */
 const require = createRequire(import.meta.url);
-const w3 = require('@solana/web3.js'), pump = require('@pump-fun/pump-sdk'), { BorshCoder } = require('@coral-xyz/anchor');
+const w3 = require('@solana/web3.js'), pump = require('@pump-fun/pump-sdk');
 const launch = await import('../lib/launch.js');
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 const devKey = w3.Keypair.generate(), dev = devKey.publicKey.toBase58();
@@ -126,18 +117,57 @@ const upload = async (buf) => { const r = await fetch(`http://127.0.0.1:${server
 const coin = async (over = {}) => ({ wallet: dev, name: 'Owl Coin', symbol: '$owl', description: 'Hoot', twitter: '@owlcoin', telegram: 'owlchat', logo: (await upload(PNG)).body.id, banner: (await upload(PNG)).body.id, ...over });
 const signed = (b64, edit) => { let t = w3.VersionedTransaction.deserialize(Buffer.from(b64, 'base64')); if (edit) { const m = w3.TransactionMessage.decompile(t.message); edit(m); t = new w3.VersionedTransaction(m.compileToLegacyMessage()); } t.signatures[0] = new w3.VersionedTransaction(t.message).signatures[0]; t.sign([devKey]); return Buffer.from(t.serialize()).toString('base64'); };
 
+// A Global account that allows 1% creator fees on $PUMP pairs, encoded the way the chain stores it.
+const globalAccount = async ({ creatorFeeConfigurable = true } = {}) => {
+  const data = Buffer.alloc(pump.GLOBAL_SIZE); Buffer.from(pump.pumpIdl.accounts.find((a) => /^global$/i.test(a.name)).discriminator).copy(data);
+  const decode = () => pump.PUMP_SDK.decodeGlobal({ data, owner: pump.PUMP_PROGRAM_ID, lamports: 1, executable: false });
+  // Find the flag by looking for the byte that flips it. The rate follows it.
+  for (let i = data.length - 1; i > 8; i--) { data[i] = 1; let on = false; try { on = decode().creatorFeeConfigurable; } catch { /* not this one */ } if (on) { data.writeUInt16LE(1000, i + 1); if (!creatorFeeConfigurable) data[i] = 0; return data; } data[i] = 0; }
+  throw new Error('flag not found');
+};
+const put = (k, data, owner) => chain.accounts.set(String(k), { data: [Buffer.from(data).toString('base64'), 'base64'], owner: String(owner), lamports: 1e9, executable: false });
+const T22 = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb', PUMP = launch.PUMP;
+put(PUMP, Buffer.alloc(82), T22); put(pump.GLOBAL_PDA, await globalAccount(), pump.PUMP_PROGRAM_ID);
+chain.treasury = WALLET;
+let lut;
+const open = (tx) => { const t = w3.VersionedTransaction.deserialize(Buffer.from(tx, 'base64')); return w3.TransactionMessage.decompile(t.message, { addressLookupTableAccounts: lut ? [lut] : [] }); };
+const signLaunch = (b64, edit) => { let t = w3.VersionedTransaction.deserialize(Buffer.from(b64, 'base64')); if (edit) { const m = open(b64); edit(m); t = new w3.VersionedTransaction(m.compileToV0Message([lut])); } t.sign([devKey]); return Buffer.from(t.serialize()).toString('base64'); };
+
+test('the first launch sets up one frozen lookup table that every launch reuses', async () => {
+  const body = await coin({ name: 'N'.repeat(32), symbol: 'S'.repeat(10) });
+  const a = await post('/api/launch/prepare', body);
+  assert.ok(a.body.setup, JSON.stringify(a.body));
+  assert.equal((await post('/api/launch/submit', { id: a.body.setup.id, tx: signed(a.body.setup.tx) })).body.setup, true);
+  assert.equal((await post('/api/launch/prepare', { ...body, table: a.body.setup.table })).status, 425, 'waits for the table to land');
+  const m = w3.TransactionMessage.decompile(w3.VersionedTransaction.deserialize(Buffer.from(a.body.setup.tx, 'base64')).message);
+  const addresses = w3.AddressLookupTableInstruction.decodeExtendLookupTable(m.instructions.filter((i) => i.programId.equals(w3.AddressLookupTableProgram.programId))[1]).addresses;
+  const head = Buffer.alloc(56); head.writeUInt32LE(1, 0); head.writeBigUInt64LE(2n ** 64n - 1n, 4); head.writeBigUInt64LE(1000n, 12);
+  const data = Buffer.concat([head, ...addresses.map((x) => x.toBuffer())]);
+  put(a.body.setup.table, data, w3.AddressLookupTableProgram.programId);
+  lut = new w3.AddressLookupTableAccount({ key: new w3.PublicKey(a.body.setup.table), state: w3.AddressLookupTableAccount.deserialize(data) });
+  const b = await post('/api/launch/prepare', { ...body, table: a.body.setup.table });
+  assert.equal(b.status, 200, JSON.stringify(b.body));
+  assert.ok(Buffer.from(b.body.tx, 'base64').length <= 1232, `${Buffer.from(b.body.tx, 'base64').length} bytes`);
+  assert.ok((await post('/api/launch/prepare', body)).body.tx, 'the next launch needs no setup');
+});
 test('a launch charges $100 and creates the coin in the same transaction', async () => {
   const q = (await get('/api/launch')).body;
   assert.equal(q.open, true); assert.ok(Math.abs(q.sol * q.solPrice - 100) < 0.02);
   const p = await post('/api/launch/prepare', await coin());
   assert.equal(p.status, 200, JSON.stringify(p.body));
-  const m = w3.TransactionMessage.decompile(w3.VersionedTransaction.deserialize(Buffer.from(p.body.tx, 'base64')).message);
+  const m = open(p.body.tx);
   const pay = m.instructions.find((i) => i.programId.equals(w3.SystemProgram.programId));
   const t = w3.SystemInstruction.decodeTransfer(pay);
   assert.equal(t.toPubkey.toBase58(), WALLET); assert.equal(Number(t.lamports), Math.round(q.sol * 1e9));
-  assert.ok(m.instructions.some((i) => i.programId.equals(pump.PUMP_PROGRAM_ID)));
+  const make = m.instructions.find((i) => i.programId.equals(pump.PUMP_PROGRAM_ID));
+  assert.ok(make.keys.some((k) => k.pubkey.toBase58() === PUMP), 'paired with $PUMP');
+  assert.equal(make.data.readBigUInt64LE(make.data.length - 9) === 100n || make.data.includes(Buffer.from([100, 0, 0, 0, 0, 0, 0, 0])), true, '1% creator fee');
+  const split = m.instructions.at(-1); // both shares, 5000 basis points each
+  assert.equal(split.programId.toBase58(), pump.PUMP_FEE_PROGRAM_ID.toBase58());
+  const half = (a) => Buffer.concat([new w3.PublicKey(a).toBuffer(), Buffer.from([0x88, 0x13])]);
+  assert.ok(split.data.includes(half(dev)) && split.data.includes(half(WALLET)), 'half to the creator, half to the treasury');
   assert.equal((await get(`/api/token/${p.body.mint}`)).status, 404, 'no page until it is on chain');
-  const s = await post('/api/launch/submit', { id: p.body.id, tx: signed(p.body.tx) });
+  const s = await post('/api/launch/submit', { id: p.body.id, tx: signLaunch(p.body.tx) });
   assert.equal(s.body.status, 'live', JSON.stringify(s.body));
   const page = (await get(`/api/token/${p.body.mint}`)).body;
   assert.equal(page.token.symbol, 'OWL'); 
@@ -148,7 +178,7 @@ test('a launch charges $100 and creates the coin in the same transaction', async
   const rec = launch.get(p.body.mint);
   const meta = (await get(new URL(rec.uri).pathname)).body;
   assert.equal(meta.name, 'Owl Coin'); assert.equal(meta.image, page.profile.logo);
-  assert.equal((await post('/api/launch/submit', { id: p.body.id, tx: signed(p.body.tx) })).status, 400, 'a launch cannot be sent twice');
+  assert.equal((await post('/api/launch/submit', { id: p.body.id, tx: signLaunch(p.body.tx) })).status, 400, 'a launch cannot be sent twice');
   // The dev can edit straight away, before any feed knows the coin.
   assert.equal((await post('/v1/profiles/prepare', { mint: p.body.mint, wallet: dev, profile: {} })).status, 200);
   assert.equal((await post('/v1/profiles/prepare', { mint: p.body.mint, wallet: DEV, profile: {} })).status, 403);
@@ -156,10 +186,10 @@ test('a launch charges $100 and creates the coin in the same transaction', async
 test('a wallet may add its own instructions but cannot drop or change ours', async () => {
   const sent = chain.sent.length;
   const less = (await post('/api/launch/prepare', await coin())).body;
-  assert.equal((await post('/api/launch/submit', { id: less.id, tx: signed(less.tx, (m) => { m.instructions = m.instructions.filter((i) => !i.programId.equals(w3.SystemProgram.programId)); }) })).status, 400);
-  assert.equal((await post('/api/launch/submit', { id: less.id, tx: signed(less.tx, (m) => { m.instructions.find((i) => i.programId.equals(w3.SystemProgram.programId)).data = w3.SystemProgram.transfer({ fromPubkey: devKey.publicKey, toPubkey: devKey.publicKey, lamports: 1 }).data; }) })).status, 400);
+  assert.equal((await post('/api/launch/submit', { id: less.id, tx: signLaunch(less.tx, (m) => { m.instructions = m.instructions.filter((i) => !i.programId.equals(w3.SystemProgram.programId)); }) })).status, 400);
+  assert.equal((await post('/api/launch/submit', { id: less.id, tx: signLaunch(less.tx, (m) => { m.instructions.find((i) => i.programId.equals(w3.SystemProgram.programId)).data = w3.SystemProgram.transfer({ fromPubkey: devKey.publicKey, toPubkey: devKey.publicKey, lamports: 1 }).data; }) })).status, 400);
   assert.equal(chain.sent.length, sent, 'nothing was sent');
-  const more = await post('/api/launch/submit', { id: less.id, tx: signed(less.tx, (m) => { m.instructions.push(w3.ComputeBudgetProgram.setLoadedAccountsDataSizeLimit?.({ bytes: 1e6 }) || w3.SystemProgram.transfer({ fromPubkey: devKey.publicKey, toPubkey: devKey.publicKey, lamports: 0 })); }) });
+  const more = await post('/api/launch/submit', { id: less.id, tx: signLaunch(less.tx, (m) => { m.instructions.push(w3.ComputeBudgetProgram.setLoadedAccountsDataSizeLimit?.({ bytes: 1e6 }) || w3.SystemProgram.transfer({ fromPubkey: devKey.publicKey, toPubkey: devKey.publicKey, lamports: 0 })); }) });
   assert.equal(more.body.status, 'live', JSON.stringify(more.body));
 });
 test('a launch that would fail is stopped before anyone signs', async () => {
@@ -170,7 +200,7 @@ test('a launch that would fail is stopped before anyone signs', async () => {
 test('an unconfirmed launch stays open and settles later', async () => {
   chain.status = null;
   const p = (await post('/api/launch/prepare', await coin())).body;
-  const s = await post('/api/launch/submit', { id: p.id, tx: signed(p.tx) });
+  const s = await post('/api/launch/submit', { id: p.id, tx: signLaunch(p.tx) });
   assert.equal(s.body.status, 'sent');
   assert.equal(JSON.parse(fs.readFileSync(path.join(process.env.DATA_DIR, 'launches.jsonl'), 'utf8').trim().split('\n').at(-1)).status, 'sent', 'it is on disk before it confirms');
   chain.status = { confirmationStatus: 'confirmed', err: null };
@@ -178,43 +208,10 @@ test('an unconfirmed launch stays open and settles later', async () => {
   assert.equal((await get(`/api/launch/${p.mint}`)).body.status, 'live');
 });
 test('launch input is checked', async () => {
-  for (const over of [{ logo: '' }, { logo: '../../etc/passwd' }, { name: '' }, { name: 'x'.repeat(33) }, { symbol: 'A B' }, { twitter: 'https://evil.com/a' }, { website: 'javascript:alert(1)' }, { buy: -1 }, { buy: 'x' }, { wallet: 'nope' }]) assert.equal((await post('/api/launch/prepare', await coin(over))).status, 400, JSON.stringify(over));
+  for (const over of [{ logo: '' }, { logo: '../../etc/passwd' }, { name: '' }, { name: 'x'.repeat(33) }, { symbol: 'A B' }, { twitter: 'https://evil.com/a' }, { website: 'javascript:alert(1)' }, { wallet: 'nope' }]) assert.equal((await post('/api/launch/prepare', await coin(over))).status, 400, JSON.stringify(over));
   assert.equal((await upload(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"></svg>'))).status, 400);
   assert.equal((await upload(Buffer.concat([PNG, Buffer.alloc(2.2e6)]))).status, 413);
 });
-test('a first buy fits, using one frozen lookup table', async () => {
-  const coder = new BorshCoder(pump.pumpIdl), fees = new BorshCoder(pump.pumpFees || pump.pumpIdl);
-  void fees;
-  const zero = Buffer.alloc(pump.GLOBAL_SIZE), disc = Buffer.from(pump.pumpIdl.accounts.find((a) => /^global$/i.test(a.name)).discriminator);
-  disc.copy(zero);
-  const g = pump.PUMP_SDK.decodeGlobal({ data: zero, owner: pump.PUMP_PROGRAM_ID, lamports: 1, executable: false });
-  const BN = require('bn.js'), K = () => w3.Keypair.generate().publicKey;
-  Object.assign(g, { initialVirtualTokenReserves: new BN('1073000000000000'), initialVirtualSolReserves: new BN('30000000000'), initialRealTokenReserves: new BN('793100000000000'), tokenTotalSupply: new BN('1000000000000000'), feeRecipient: K(), feeRecipients: Array.from({ length: 7 }, K), reservedFeeRecipient: K(), reservedFeeRecipients: Array.from({ length: 7 }, K) });
-  if (g.buybackFeeRecipients) g.buybackFeeRecipients = g.buybackFeeRecipients.map(K);
-  const put = (k, data, owner) => chain.accounts.set(String(k), { data: [Buffer.from(data).toString('base64'), 'base64'], owner: String(owner), lamports: 1e9, executable: false });
-  let data = await coder.accounts.encode(pump.pumpIdl.accounts.find((a) => /^global$/i.test(a.name)).name, g);
-  if (data.length < pump.GLOBAL_SIZE) data = Buffer.concat([data, Buffer.alloc(pump.GLOBAL_SIZE - data.length)]);
-  put(pump.GLOBAL_PDA, data, pump.PUMP_PROGRAM_ID);
-  const fc = Buffer.alloc(pump.FEE_CONFIG_INITIALIZE_SIZE); createHashDisc('FeeConfig').copy(fc);
-  put(pump.PUMP_FEE_CONFIG_PDA, fc, pump.PUMP_FEE_PROGRAM_ID);
-  const body = await coin({ name: 'N'.repeat(32), symbol: 'S'.repeat(10), buy: 1 });
-  const a = await post('/api/launch/prepare', body);
-  assert.ok(a.body.setup, JSON.stringify(a.body));
-  assert.equal((await post('/api/launch/submit', { id: a.body.setup.id, tx: signed(a.body.setup.tx) })).body.setup, true);
-  assert.equal((await post('/api/launch/prepare', { ...body, table: a.body.setup.table })).status, 425, 'waits for the table to land');
-  // Land it: a frozen table with the addresses from the setup transaction.
-  const m = w3.TransactionMessage.decompile(w3.VersionedTransaction.deserialize(Buffer.from(a.body.setup.tx, 'base64')).message);
-  const addresses = w3.AddressLookupTableInstruction.decodeExtendLookupTable(m.instructions.filter((i) => i.programId.equals(w3.AddressLookupTableProgram.programId))[1]).addresses;
-  const head = Buffer.alloc(56); head.writeUInt32LE(1, 0); head.writeBigUInt64LE(2n ** 64n - 1n, 4); head.writeBigUInt64LE(1000n, 12);
-  put(a.body.setup.table, Buffer.concat([head, ...addresses.map((x) => x.toBuffer())]), w3.AddressLookupTableProgram.programId);
-  const b = await post('/api/launch/prepare', { ...body, table: a.body.setup.table });
-  assert.equal(b.status, 200, JSON.stringify(b.body));
-  const size = Buffer.from(b.body.tx, 'base64').length;
-  assert.ok(size <= 1232, `${size} bytes`);
-  assert.equal((await post('/api/launch/submit', { id: b.body.id, tx: signed(b.body.tx) })).body.status, 'live');
-  assert.ok((await post('/api/launch/prepare', body)).body.tx, 'the next launch needs no setup');
-});
-const createHashDisc = (n) => crypto.createHash('sha256').update(`account:${n}`).digest().subarray(0, 8);
 test('launch profiles are proven by their transaction', async () => {
   const text = await (await fetch(`http://127.0.0.1:${server.address().port}/v1/profiles/export`)).text();
   const r = text.split('\n').map((l) => JSON.parse(l)).find((x) => x.kind === 'launch');
@@ -225,4 +222,76 @@ test('launch profiles are proven by their transaction', async () => {
   assert.equal(await reg.verifyLaunch({ ...r, profile: { ...r.profile, website: 'https://scam.com' } }), false);
   assert.equal(await reg.verifyLaunch({ ...r, wallet: WALLET }), false);
   globalThis.fetch = real;
+});
+
+test('launches stop if Pump.fun turns custom creator fees off', async () => {
+  put(pump.GLOBAL_PDA, await globalAccount({ creatorFeeConfigurable: false }), pump.PUMP_PROGRAM_ID);
+  const now = Date.now; Date.now = () => now() + 6 * 60_000;
+  const r = await post('/api/launch/prepare', await coin()); Date.now = now;
+  assert.equal(r.status, 400); assert.match(r.body.error, /1% coins/);
+  put(pump.GLOBAL_PDA, await globalAccount(), pump.PUMP_PROGRAM_ID);
+});
+
+/* ---------- treasury ---------- */
+const { readTrade, results, share, weekStart, WEEK } = await import('../lib/losses.js');
+const treasury = await import('../lib/treasury.js');
+const T = (wallet, side, base, quote, at, mint = 'M') => ({ wallet, side, base, quote, at, mint });
+
+test('losses use average cost, net wins against losses and skip creators', () => {
+  const list = [T('a', 'buy', 100, 100, 1), T('a', 'buy', 100, 300, 2), T('a', 'sell', 100, 50, 12), T('b', 'buy', 10, 100, 3), T('b', 'sell', 10, 20, 13), T('b', 'buy', 5, 10, 14, 'N'), T('b', 'sell', 5, 100, 15, 'N'),
+    T('gift', 'sell', 50, 1, 13), T('old', 'buy', 1, 50, 1), T('old', 'sell', 1, 1, 5), T('dev', 'buy', 1, 90, 1), T('dev', 'sell', 1, 1, 12)];
+  const net = results(list, 10, 20, () => 'dev');
+  assert.equal(net.get('a'), -150); assert.equal(net.get('b'), 10, 'a win on another coin cancels the loss');
+  assert.equal(net.has('gift'), false, 'coins that were sent to you have no cost'); assert.equal(net.has('old'), false, 'other weeks do not count'); assert.equal(net.has('dev'), false);
+});
+test('a pot is shared by loss, never over the loss or over the pot', () => {
+  const s = share(new Map([['a', -6000], ['b', -4000], ['c', 900]]), { pump: 4000, sol: 1 }, 1000);
+  assert.equal(s.payouts.length, 2); assert.equal(s.back, 0.5);
+  assert.deepEqual([s.payouts[0].pump, s.payouts[0].sol, s.payouts[1].pump, s.payouts[1].sol], [2400, 0.6, 1600, 0.4]);
+  const rich = share(new Map([['a', -10]]), { pump: 1e6, sol: 0 }, 1000);
+  assert.equal(rich.payouts[0].pump, 10, 'capped at the loss');
+  const dust = share(new Map([['a', -1000], ['z', -0.1]]), { pump: 100, sol: 0 }, 1, 1);
+  assert.deepEqual(dust.payouts.map((p) => p.wallet), ['a']); assert.equal(dust.payouts[0].pump, 100);
+  for (let n = 0; n < 200; n++) {
+    const net = new Map(Array.from({ length: 1 + n % 40 }, (_, i) => [`w${i}`, -Math.random() * 10 ** (i % 7)])), pot = { pump: Math.random() * 1e5, sol: Math.random() * 20 }, r = share(net, pot, 5e4, 3);
+    assert.ok(r.payouts.reduce((a, p) => a + p.pump, 0) <= pot.pump + 1e-6 && r.payouts.reduce((a, p) => a + p.sol, 0) <= pot.sol + 1e-9);
+    assert.ok(r.payouts.every((p) => p.pump + p.sol * 5e4 <= p.loss * (1 + 1e-9)));
+  }
+});
+test('weeks start on Monday at midnight UTC', () => {
+  assert.equal(new Date(weekStart(Date.UTC(2026, 11, 27, 10))).toISOString(), '2026-12-21T00:00:00.000Z');
+  assert.equal(weekStart(Date.UTC(2026, 11, 28)), Date.UTC(2026, 11, 28));
+});
+const bal = (owner, mint, a, b) => [{ owner, mint, uiTokenAmount: { uiAmountString: String(a) } }, { owner, mint, uiTokenAmount: { uiAmountString: String(b) } }];
+const swap = (venue, who, mint, base, quote, at) => { const x = [bal(venue, mint, 1e9, 1e9 - base), bal(who, mint, 1e6, 1e6 + base), bal(venue, PUMP, 1e6, 1e6 + quote), bal(who, PUMP, 1e6, 1e6 - quote)]; return { blockTime: at / 1000, meta: { err: null, preTokenBalances: x.map((p) => p[0]), postTokenBalances: x.map((p) => p[1]) }, transaction: { message: { accountKeys: [], instructions: [] } } }; };
+test('trades are read from the pool side, and launches or liquidity are ignored', () => {
+  assert.deepEqual(readTrade(swap('V', 'me', 'M', 500, 20, 5000), 'M', PUMP, 'V'), { mint: 'M', wallet: 'me', side: 'buy', base: 500, quote: 20, at: 5000 });
+  assert.equal(readTrade(swap('V', 'me', 'M', -500, -20, 5000), 'M', PUMP, 'V').side, 'sell');
+  assert.equal(readTrade(swap('V', 'me', 'M', 500, -20, 5000), 'M', PUMP, 'V'), null, 'both sides moved together');
+  assert.equal(readTrade({ ...swap('V', 'me', 'M', 500, 20, 5000), meta: { err: {} } }, 'M', PUMP, 'V'), null);
+});
+test('a week closes once, refunds are signed by the treasury wallet and never sent twice', async () => {
+  const from = weekStart(Date.now()), coinRec = launch.live()[0], venue = pump.bondingCurvePda(new w3.PublicKey(coinRec.mint)).toBase58();
+  const K = () => w3.Keypair.generate().publicKey.toBase58(), hurt = [K(), K()];
+  chain.history.set(venue, hurt.flatMap((x, i) => [[1000 * (i + 1) * 1e3, 1], [-1000 * (i + 1) * 1e3, 2]].map(([base, h]) => ({ sig: `s${i}${h}`, tx: swap(venue, x, coinRec.mint, base, h === 1 ? 30000 * (i + 1) : -10000 * (i + 1), from + h * 3600e3) }))));
+  await treasury.index();
+  await treasury.index();
+  assert.equal(treasury._test.trades.length, 4, 'reading twice adds nothing');
+  const o = (await get('/api/treasury')).body;
+  assert.equal(o.week.people, 2); assert.equal(o.week.lost, 60000); assert.equal(o.week.back, 1);
+  assert.ok(Math.abs(o.usd - (42.7 * o.prices.sol + 1e6 * 0.002)) < 1e-6);
+  assert.equal((await get(`/api/treasury/check/${hurt[1]}`)).body.net, -40000);
+  const now = Date.now; Date.now = () => from + WEEK + 3600e3;
+  try {
+    // Pretend launches began this week so exactly one round is due.
+    await treasury.close(); assert.equal(treasury.getRounds().some((r) => r.id === new Date(from).toISOString().slice(0, 10)), false, 'never closes on partial data');
+    treasury._test.setCaughtUp(Date.now()); await treasury.close(); await treasury.close();
+    const r = treasury.getRounds()[0]; assert.equal(r.payouts.length, 2); assert.equal(treasury.getRounds().filter((x) => x.id === r.id).length, 1);
+    assert.equal((await post('/api/treasury/payout', { wallet: dev, round: r.id })).status, 400, 'only the treasury wallet');
+    const p = (await post('/api/treasury/payout', { wallet: WALLET, round: r.id })).body; assert.equal(p.batch.length, 2, JSON.stringify(p));
+    const t = w3.VersionedTransaction.deserialize(Buffer.from(p.tx, 'base64')); t.signatures[0] = new Uint8Array(64).fill(7);
+    const s = await post('/api/treasury/submit', { id: p.id, tx: Buffer.from(t.serialize()).toString('base64') }); assert.equal(s.body.status, 'paid', JSON.stringify(s.body));
+    assert.equal((await post('/api/treasury/payout', { wallet: WALLET, round: r.id })).body.done, true, 'nothing left to pay');
+    assert.ok(treasury.getRounds()[0].payouts.every((x) => x.status === 'paid' && x.tx));
+  } finally { Date.now = now; }
 });

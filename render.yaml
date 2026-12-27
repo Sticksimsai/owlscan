@@ -12,7 +12,7 @@ services:
       mountPath: /data
       sizeGB: 1
     envVars:
-      - key: FEE_WALLET
+      - key: TREASURY_WALLET
         sync: false
       - key: PUBLIC_URL
         sync: false

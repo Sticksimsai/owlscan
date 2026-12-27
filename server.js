@@ -9,6 +9,7 @@ import { normalize } from './lib/token.js';
 import { v1 } from './lib/v1.js';
 import * as registry from './lib/registry.js';
 import * as launch from './lib/launch.js';
+import * as treasury from './lib/treasury.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 export const app = express();
@@ -71,7 +72,7 @@ route('/api/token/:address', async (req, res) => {
   const { address } = req.params;
   const [, pools] = await Promise.all([settle(market.fresh(address)), settle(src.pools(address))]);
   if (pools?.length) market.enrich(address, pools);
-  res.json({ token: market.get(address), pools: pools || [], profile: registry.profile(address), claims: registry.canWrite() });
+  res.json({ token: market.get(address), pools: pools || [], profile: registry.profile(address), claims: registry.canWrite(), split: launch.enabled() ? await settle(launch.checkSplit(address)) : null });
 });
 
 route('/api/token/:address/candles', async (req, res) => {
@@ -144,11 +145,16 @@ const act = (fn) => async (req, res) => {
     res.status(e.status || 502).json({ error: e.status ? e.message : 'The Solana network isn’t responding. Nothing was charged. Try again shortly.' });
   }
 };
-app.get('/api/launch', act(async () => ({ open: launch.enabled(), usd: launch.PRICE_USD, ...(await settle(launch.quote()) || { sol: null }) })));
+app.get('/api/launch', act(async () => ({ open: launch.enabled(), claims: registry.canWrite(), usd: launch.PRICE_USD, ...(await settle(launch.quote()) || { sol: null }) })));
 app.post('/api/launch/image', limit('img', 30), express.raw({ type: () => true, limit: '2mb' }), act(async (req) => { const id = launch.saveImage(req.body); return { id, url: `/media/${id}` }; }));
 app.post('/api/launch/prepare', limit('prep', 20), express.json({ limit: '8kb' }), act((req) => launch.prepare(req.body || {}, launch.baseUrl(req))));
 app.post('/api/launch/submit', limit('send', 20), express.json({ limit: '8kb' }), act((req) => launch.submit(req.body || {})));
 app.get('/api/launch/:address', (req, res) => { const r = launch.get(req.params.address); return r ? res.json({ mint: r.mint, status: r.status, tx: r.tx }) : res.status(404).json({ error: 'Not found' }); });
+app.get('/api/treasury', act(() => treasury.overview()));
+app.get('/api/treasury/check/:address', limit('check', 60), act((req) => { if (!launch.TREASURY) throw Object.assign(new Error('The treasury isn’t open yet.'), { status: 400 }); return treasury.check(req.params.address); }));
+app.post('/api/treasury/payout', limit('pay', 200), express.json({ limit: '8kb' }), act((req) => treasury.preparePayout(req.body || {})));
+app.post('/api/treasury/claim', limit('claim', 20), express.json({ limit: '8kb' }), act((req) => { const { wallet, mint } = req.body || {}; if (!ADDRESS.test(wallet || '') || !ADDRESS.test(mint || '')) throw Object.assign(new Error('Connect a wallet first.'), { status: 400 }); return treasury.prepareClaim({ wallet, mint }); }));
+app.post('/api/treasury/submit', limit('pay', 200), express.json({ limit: '8kb' }), act((req) => treasury.submit(req.body || {})));
 const open = (type) => ({ headers: { 'Access-Control-Allow-Origin': '*', ...(type ? { 'Content-Type': type } : {}) }, maxAge: '365d', immutable: true, dotfiles: 'allow' });
 const file = (find, type) => (req, res) => { const p = find(req.params.id); return p ? res.sendFile(p, open(type), (e) => { if (e && !res.headersSent) res.status(404).end(); }) : res.status(404).end(); };
 app.get('/media/:id', file(launch.mediaPath));
@@ -168,6 +174,7 @@ app.get(/.*/, (req, res) => (path.extname(req.path) ? res.status(404).end() : re
 if (process.env.NODE_ENV !== 'test') {
   market.startLoops();
   launch.startLoops();
+  treasury.startLoops();
   if (process.env.MIRROR_URL) registry.startMirror(process.env.MIRROR_URL);
   const port = process.env.PORT || 3000;
   app.listen(port, '0.0.0.0', () => { console.log(`PumpScreener listening on ${port}`); market.touch(); });

@@ -1,3 +1,4 @@
+import { connect, post, why } from './connect.js';
 import { $, $$, api, esc, msg, skeleton, icon, usd, price, pct, ago, count, compact, star, flags, copyBtn, wallet, txLink, ext, short, when, table } from './ui.js';
 
 const FRAMES = ['1m', '5m', '15m', '1h', '4h', '1d'];
@@ -26,9 +27,10 @@ export async function token(el, ctx) {
   function paint() {
     // A profile signed by the dev wins over scraped links.
     const pr = d.profile, l = pr ? { ...t.links, ...Object.fromEntries(['website', 'twitter', 'telegram', 'discord'].filter((k) => pr[k]).map((k) => [k, pr[k]])) } : t.links;
-    $('#top').innerHTML = `${pr?.banner ? `<div class="cover has wide"><img src="${esc(pr.banner)}" alt="" referrerpolicy="no-referrer"></div>` : ''}<div class="prof ${pr?.banner ? 'over' : ''}">${icon(pr?.logo ? { ...t, icon: pr.logo } : t, 'big')}<div class="id"><h1>${esc(t.name)}<small>$${esc(t.symbol)}</small></h1><div class="row">${copyBtn(t.mint)} ${flags(t)} ${t.launchpad ? `<span class="tag">${esc(t.launchpad)}</span>` : ''} ${ext(l.website, 'Website')} ${ext(l.twitter, 'X')} ${ext(l.telegram, 'Telegram')} ${ext(l.discord, 'Discord')}</div></div>
+    $('#top').innerHTML = `${pr?.banner ? `<div class="cover has wide"><img src="${esc(pr.banner)}" alt="" referrerpolicy="no-referrer"></div>` : ''}<div class="prof ${pr?.banner ? 'over' : ''}">${icon(pr?.logo ? { ...t, icon: pr.logo } : t, 'big')}<div class="id"><h1>${esc(t.name)}<small>$${esc(t.symbol)}</small></h1><div class="row">${copyBtn(t.mint)} ${flags(t)} ${d.split?.locked && d.split.treasury ? '<a class="tag ok" href="/docs#fees" title="Read from the chain">50/50 fees locked</a>' : ''} ${t.launchpad ? `<span class="tag">${esc(t.launchpad)}</span>` : ''} ${ext(l.website, 'Website')} ${ext(l.twitter, 'X')} ${ext(l.telegram, 'Telegram')} ${ext(l.discord, 'Discord')}</div></div>
       <div class="price"><b>${t.price == null ? 'New' : price(t.price)}</b><span>${t.stats.h24.change == null ? '' : `${pct(t.stats.h24.change)} <span class="dim">24h</span>`} ${star(t.mint)}</span></div></div>
-      <div class="about">${pr?.description ? `<p>${esc(pr.description)}</p>` : ''}<span class="dim">Your coin?</span> <a class="lnk" href="/claim/${esc(mint)}">Edit its page</a></div>`;
+      <div class="about">${pr?.description ? `<p>${esc(pr.description)}</p>` : ''}<span class="dim">Your coin?</span> <a class="lnk" href="/claim/${esc(mint)}">Edit its page</a> <button class="lnk" data-claim>Pay out fees</button> <span id="claimed" role="status"></span></div>`;
+    if (note) $('#claimed').innerHTML = note;
     $('#strip').innerHTML = [['Market cap', usd(t.mcap)], ['Liquidity', usd(t.liquidity)], ['24h volume', usd(t.stats.h24.volume)], ['Holders', count(t.holders)], ['24h traders', count(t.stats.h24.traders)], ['Top holders', t.audit.top == null ? '–' : `${t.audit.top.toFixed(1)}%`], ['Dev holds', t.audit.devHolds == null ? '–' : `${t.audit.devHolds.toFixed(1)}%`], ['Age', ago(t.createdAt)]].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
     const s = t.stats[st.win];
     const both = s.buyVolume + s.sellVolume;
@@ -99,6 +101,19 @@ export async function token(el, ctx) {
     if (fit) chart.timeScale().fitContent();
   }
 
+  let claiming = false, note = '';
+  const tell = (h) => { note = h; if (ctx.live()) $('#claimed').innerHTML = h; };
+  async function payFees() {
+    claiming = true;
+    try {
+      tell('<span class="dim">Connect a wallet</span>'); const w = await connect();
+      tell('<span class="dim">Checking for fees</span>'); const p = await post('/api/treasury/claim', { wallet: w.address, mint });
+      tell('<span class="dim">Approve it in your wallet</span>'); const r = await post('/api/treasury/submit', { id: p.id, tx: await w.signTx(p.tx) });
+      tell(r.status === 'paid' ? `<span class="up">Paid out.</span> ${txLink(r.tx)}` : '<span class="warn">Still confirming. Check your wallet in a minute.</span>');
+    } catch (e) { tell(`<span class="down">${esc(why(e, 'Nothing was sent.'))}</span>`); }
+    claiming = false;
+  }
+
   /* tabs */
   let tid = 0;
   const views = {
@@ -137,6 +152,7 @@ export async function token(el, ctx) {
     if (w) { st.win = w.dataset.win; $$('[data-win]').forEach((x) => x.setAttribute('aria-pressed', x === w)); paint(); }
     if (b) { st.tab = b.dataset.tab; $$('[data-tab]').forEach((x) => x.setAttribute('aria-selected', x === b)); tab(true); }
     if (e.target.closest('[data-again]')) tab(true);
+    if (e.target.closest('[data-claim]') && !claiming) payFees();
   };
   await Promise.all([draw(true), tab(true)]);
   ctx.every(15_000, async () => { try { d = await api(`/api/token/${mint}`); if (ctx.live()) { const first = !t.pool; t = d.token; paint(); if (first && t.pool) draw(true); } } catch { /* keep last good */ } });
