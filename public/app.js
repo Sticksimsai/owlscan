@@ -1,14 +1,14 @@
 import { $, $$, api, esc, msg, icon, usd, short, toast, toggleWatch } from './ui.js';
-import { screener, watchlist } from './screener.js';
-import { pulse } from './pulse.js';
+import { coins, watchlist } from './screener.js';
 import { token } from './token.js';
 import { walletPage, txPage } from './wallet.js';
 import { claim, developers } from './open.js';
+import { launch } from './launch.js';
 
 const main = $('#main');
 let stop = null, seq = 0;
 const ROUTES = [
-  [/^\/$/, screener, 'Screener'], [/^\/pulse$/, pulse, 'Pulse'], [/^\/watchlist$/, watchlist, 'Watchlist'],
+  [/^\/$/, coins, 'Coins'], [/^\/launch$/, launch, 'Launch a coin'], [/^\/watchlist$/, watchlist, 'Watchlist'],
   [/^\/token\/(\w+)$/, token, 'Token'], [/^\/(?:wallet|account)\/(\w+)$/, walletPage, 'Wallet'], [/^\/tx\/(\w+)$/, txPage, 'Transaction'],
   [/^\/claim\/(\w+)$/, claim, 'Edit profile'], [/^\/developers$/, developers, 'Developers'],
 ];
@@ -16,8 +16,8 @@ async function render() {
   stop?.(); stop = null;
   const id = ++seq;
   const hit = ROUTES.map(([re, fn, name]) => [location.pathname.match(re), fn, name]).find(([m]) => m);
-  $$('nav a').forEach((a) => (a.pathname === location.pathname ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
-  if (!hit) { main.innerHTML = msg('Page not found', 'Check the address, or search for a token above.'); return; }
+  $$('header nav a').forEach((a) => (a.pathname === location.pathname ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+  if (!hit) { main.innerHTML = msg('Page not found', 'Check the address, or search for a coin above.'); return; }
   document.title = `${hit[2]} | Owlscan`;
   const live = () => id === seq;
   const timers = [];
@@ -58,7 +58,7 @@ async function lookup(submit) {
     if (id !== sq) return;
     if (r.go) { q.value = ''; return go(r.go); }
     if (submit && r.results[0]) { q.value = ''; q.blur(); return go(`/token/${r.results[0].mint}`); }
-    box.innerHTML = r.results.length ? r.results.map((t) => `<a href="/token/${esc(t.mint)}">${icon(t, 'sm')}<b>${esc(t.symbol)}</b><span class="dim">${esc(t.name.slice(0, 24))} ${short(t.mint)}</span><span>${usd(t.mcap)}</span></a>`).join('') : `<p>No tokens match “${esc(v.slice(0, 40))}”. Try the full address.</p>`;
+    box.innerHTML = r.results.length ? r.results.map((t) => `<a href="/token/${esc(t.mint)}">${icon(t, 'sm')}<b>${esc(t.symbol)}</b><span class="dim">${esc(t.name.slice(0, 24))} ${short(t.mint)}</span><span>${usd(t.mcap)}</span></a>`).join('') : `<p>${esc(r.note || `No coins launched here match “${v.slice(0, 40)}”.`)}</p>`;
   } catch (e) { if (id !== sq) return; box.innerHTML = `<p>${esc(e.message)}</p>`; }
   box.hidden = false; cur = -1;
 }
@@ -77,7 +77,7 @@ async function status() {
   try {
     const s = await api('/api/status');
     const slow = Object.values(s.sources).includes('slow');
-    $('#sources').innerHTML = `${slow ? '<span class="warn">Some data is delayed</span>' : '<span class="up">All data live</span>'}, tracking ${s.tokens.toLocaleString('en-US')} tokens`;
+    $('#sources').innerHTML = `${slow ? '<span class="warn">Some data is delayed</span>' : '<span class="up">All data live</span>'}, ${s.tokens.toLocaleString('en-US')} coin${s.tokens === 1 ? '' : 's'} launched`;
   } catch { $('#sources').textContent = 'Can’t reach the server'; }
 }
 render(); setTimeout(status, 2500); setInterval(() => { if (!document.hidden) status(); }, 30_000);

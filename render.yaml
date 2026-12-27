@@ -12,6 +12,10 @@ services:
       mountPath: /data
       sizeGB: 1
     envVars:
+      - key: FEE_WALLET
+        sync: false
+      - key: PUBLIC_URL
+        sync: false
       - key: SOLANA_RPC_URL
         sync: false
       - key: JUPITER_API_KEY

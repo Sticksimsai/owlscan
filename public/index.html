@@ -4,25 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Owlscan</title>
-<meta name="description" content="Open-source Solana token screener with free, dev-verified token profiles and a public API.">
-<meta name="theme-color" content="#0c1210">
+<meta name="description" content="Launch a Solana coin with its picture, banner and links already in place, then follow it live.">
+<meta name="theme-color" content="#000000">
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
-<link rel="preload" href="/vendor/hanken.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/vendor/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top">
-  <a class="brand" href="/" aria-label="Owlscan home"><img src="/logo.svg" alt="" width="42" height="28"><span>Owlscan</span></a>
-  <nav aria-label="Main"><a href="/">Screener</a><a href="/pulse">Pulse</a><a href="/watchlist">Watchlist</a><a href="/developers">Developers</a></nav>
+<header class="top"><div class="page">
+  <a class="brand" href="/" aria-label="Owlscan home"><img src="/logo.svg" alt="" width="39" height="26"><span>Owlscan</span></a>
+  <nav aria-label="Main"><a href="/">Coins</a><a href="/watchlist">Watchlist</a><a href="/developers">Developers</a></nav>
   <form class="search" id="search" role="search">
-    <input id="q" type="search" autocomplete="off" spellcheck="false" aria-label="Search tokens, wallets or transactions" placeholder="Search token, wallet or transaction">
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="m11 11 3.500 3.500"/></svg>
+    <input id="q" type="search" autocomplete="off" spellcheck="false" aria-label="Search coins, wallets or transactions" placeholder="Search coins or paste an address">
     <kbd>/</kbd>
     <div id="results" class="results" hidden></div>
   </form>
-</header>
+  <a class="btn light" href="/launch">Launch a coin</a>
+</div></header>
 <main id="main" tabindex="-1"></main>
-<footer><span id="sources">Checking data</span><span><a class="lnk" href="https://github.com/Sticksimsai/owlscan" target="_blank" rel="noopener">Open source</a> &nbsp;<a class="lnk" href="/developers">Free API</a></span><span>Powered by <a class="lnk" href="https://jup.ag" target="_blank" rel="noopener">Jupiter</a> (Metis). On-chain data by <a class="lnk" href="https://www.geckoterminal.com" target="_blank" rel="noopener">GeckoTerminal</a>.</span><span>Not financial advice. Checks are automated and can miss things.</span></footer>
+<footer><div class="page"><span id="sources">Checking data</span><span><a class="lnk" href="https://github.com/Sticksimsai/owlscan" target="_blank" rel="noopener">Open source</a> <a class="lnk" href="/developers">Free API</a></span><span>Data: <a class="lnk" href="https://jup.ag" target="_blank" rel="noopener">Powered by Jupiter</a>, <a class="lnk" href="https://www.geckoterminal.com" target="_blank" rel="noopener">GeckoTerminal</a>. Chart library by <a class="lnk" href="https://www.tradingview.com" target="_blank" rel="noopener">TradingView</a>.</span><span>Not financial advice. Checks are automated and can miss things.</span></div></footer>
 <div id="toast" role="status" aria-live="polite"></div>
 <script type="module" src="/app.js"></script>
 </body>

@@ -23,12 +23,20 @@ LIST[1].dev = DEV;
 export const WALLET = id(9000), MINT = LIST[1].id, SIGN = id(77, 88);
 const LOCK = id(4001), POOL = id(4002);
 export const down = new Set();
+// Just enough chain to launch on: accounts by address, and a record of what was sent.
+export const chain = { accounts: new Map(), sent: [], simError: null, status: { confirmationStatus: 'confirmed', err: null } };
 
 const rpc = ({ method, params }) => {
   const v = (value) => ({ value });
   switch (method) {
     case 'getTokenLargestAccounts': return v(Array.from({ length: 20 }, (_, i) => ({ address: id(3000 + i), uiAmount: 2e8 / (i + 1.4) })));
-    case 'getMultipleAccounts': return v(params[0].map((k) => {
+    case 'getLatestBlockhash': return v({ blockhash: id(8123, 43), lastValidBlockHeight: 1 });
+    case 'getSlot': return 1000;
+    case 'simulateTransaction': return v({ err: chain.simError, logs: [], unitsConsumed: 210000, accounts: [{ lamports: 42.7e9 - 1.7e9 }] });
+    case 'sendTransaction': chain.sent.push(params[0]); return 'ok';
+    case 'getSignatureStatuses': return v([chain.status]);
+    case 'getMultipleAccounts': if (params[1].encoding === 'base64') return { context: { slot: 2000 }, value: params[0].map((k) => chain.accounts.get(k) || null) };
+      return v(params[0].map((k) => {
       for (let i = 0; i < 20; i++) if (k === id(3000 + i)) return { owner: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', data: { parsed: { info: { owner: i === 0 ? POOL : i === 3 ? LOCK : i === 5 ? LIST[1].dev : id(3500 + i) } } } };
       return { owner: k === POOL ? 'pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA' : k === LOCK ? 'LocpQgucEQHbqNABEYvBvwoxCPsSbG91A1QaQhQQqjn' : '11111111111111111111111111111111' };
     }));

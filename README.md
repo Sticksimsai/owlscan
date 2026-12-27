@@ -1,16 +1,37 @@
 # Owlscan
 
-An open-source Solana token screener with free token profiles that any app can use.
+Launch a Solana coin with its picture, banner and links already in place, then follow it live. Only coins launched here are listed.
 
-[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Sticksimsai/owlscan)
+## How a launch works
 
-## Why
+1. The dev fills in the coin and adds a picture and banner. Images are cropped in the browser.
+2. The server builds one transaction: pay $100 in SOL to `FEE_WALLET`, create the coin on Pump.fun, and make the first buy if there is one. It is simulated on the real chain before anyone signs.
+3. The dev signs. If any part fails, the whole transaction fails and no fee is taken.
+4. The launch is written to disk before it is sent, so a restart can't lose a paid launch.
 
-Showing a coin's logo and links shouldn't cost its dev money, and terminals shouldn't have to pay to read them. Here, the wallet that launched a coin signs its profile, and everyone can read it for free.
+The dev's wallet is the Pump.fun creator and keeps the creator fees. The coin's metadata link contains a hash of its profile, so the launch transaction also signs the profile. Later edits are free and signed by the same wallet.
 
-- **Verified by signature.** Only the launch wallet can publish, so nobody has to review requests.
-- **Checkable.** The full log, signatures included, is a public download.
-- **Hosted by anyone.** Set `MIRROR_URL` and your copy syncs every profile, checking each signature itself.
+The very first launch with a first buy also creates a small lookup table (one extra signature). It is frozen, saved and reused by every later launch.
+
+## Turn launches on
+
+Launches stay off, and the button says so, until all three are set:
+
+| Variable | Use |
+|---|---|
+| `FEE_WALLET` | The Solana address that receives the $100. An address only, never a private key. |
+| `SOLANA_RPC_URL` | Your Solana RPC. |
+| `DATA_DIR` or a disk at `/data` | Launches, profiles and images. Back this up. |
+
+Optional:
+
+| Variable | Use |
+|---|---|
+| `PUBLIC_URL` | The site's address, such as `https://owlscan.app`. It goes into every coin's metadata permanently, so set it before the first launch and keep that domain. |
+| `LAUNCH_PRICE_USD` | Defaults to 100. |
+| `JUPITER_API_KEY` | Higher limits on the market feed. |
+| `MIRROR_URL` | Another Owlscan to sync profiles from. |
+| `ADMIN_TOKEN` | Lets you hide a coin: `POST /v1/admin/hide` with `{ "mint": "…" }`. |
 
 ## API
 
@@ -21,9 +42,7 @@ GET /v1/profiles?since=TIME        profiles changed since a time
 GET /v1/profiles/export            signed log, one JSON object per line
 ```
 
-60 requests a minute without a key, 600 with a free one. Create a key at `/developers` and send it as `x-api-key`.
-
-The public API serves only the open registry and facts read from the chain. It does not pass on market data, because the feeds the website uses don't allow that.
+60 requests a minute without a key, 600 with a free one from `/developers`. The API never passes on market data, because the feeds the website uses don't allow that.
 
 ## Run
 
@@ -34,18 +53,8 @@ npm run dev:mock   # offline, with made-up test data
 npm test
 ```
 
-| Variable | Use |
-|---|---|
-| `DATA_DIR` | Where the profile log is kept. Defaults to `/data` if that folder exists. On Render, without a disk there, submissions stay off. |
-| `SOLANA_RPC_URL` | Your Solana RPC. Needed for holder lists. |
-| `JUPITER_API_KEY` | Higher limits on the market feed. |
-| `MIRROR_URL` | Another Owlscan to sync profiles from. |
-| `ADMIN_TOKEN` | Lets you hide a profile: `POST /v1/admin/hide` with `{ "mint": "…" }`. |
-
-A mirror proves each profile was signed by the wallet it names. It relies on the source instance for having checked that this wallet launched the coin.
-
 ## Credits
 
-Market data on the website is powered by Jupiter (Metis). Charts, trades and pools are from GeckoTerminal. Charts are drawn with TradingView Lightweight Charts. If you run a copy, keep these credits visible and check each provider's terms for your own use.
+Market data is powered by Jupiter. Charts, trades and pools are from GeckoTerminal. Charts are drawn with TradingView Lightweight Charts. Keep the credits in the footer visible and check each provider's terms.
 
 MIT licensed.
