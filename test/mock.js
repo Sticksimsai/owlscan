@@ -48,9 +48,10 @@ const rpc = ({ method, params }) => {
     case 'getBalance': return v(params[0] === chain.treasury ? chain.sol * 1e9 : 42.7e9);
     case 'getTokenAccountsByOwner': if (params[1].mint) return v([{ account: { data: { parsed: { info: { tokenAmount: { uiAmount: chain.pump } } } } } }]);
       return v(params[1].programId.startsWith('Tokenz') ? LIST.slice(0, 14).map((t, i) => ({ account: { data: { parsed: { info: { mint: t.id, tokenAmount: { uiAmount: 400 * (i + 1) / t.usdPrice / 10 } } } } } })) : [{ account: { data: { parsed: { info: { mint: id(5555), tokenAmount: { uiAmount: 1e6 } } } } } }]);
-    case 'getSignaturesForAddress': if (params[1].commitment === 'finalized') return (chain.history.get(params[0]) || []).map((x) => ({ signature: x.sig, err: null })).reverse().filter((x, i, a) => !params[1].until || i < a.findIndex((y) => y.signature === params[1].until) || !a.some((y) => y.signature === params[1].until));
+    case 'getSignaturesForAddress': if (params[1].commitment) return (chain.history.get(params[0]) || []).map((x) => ({ signature: x.sig, err: null })).reverse().filter((x, i, a) => !params[1].until || i < a.findIndex((y) => y.signature === params[1].until) || !a.some((y) => y.signature === params[1].until));
       return Array.from({ length: 25 }, (_, i) => ({ signature: i ? id(600 + i, 88) : SIGN, blockTime: Math.floor(Date.now() / 1000) - i * 300, err: i % 8 === 7 ? {} : null, slot: 486164721 - i * 700 }));
-    case 'getTransaction': for (const list of chain.history.values()) { const x = list.find((y) => y.sig === params[0]); if (x) return x.tx; }
+    case 'getTransaction': if (params[1].maxSupportedTransactionVersion !== 1) throw new Error('Transaction version (1) is not supported by the requesting client.');
+      for (const list of chain.history.values()) { const x = list.find((y) => y.sig === params[0]); if (x) return x.tx; }
       return { slot: 486164721, blockTime: 1798281000, meta: { err: null, fee: 25000, preBalances: [5e9, 1e9], postBalances: [4e9, 2e9], preTokenBalances: [], postTokenBalances: [{ owner: WALLET, mint: MINT, uiTokenAmount: { uiAmountString: '125000' } }] }, transaction: { message: { accountKeys: [{ pubkey: WALLET, signer: true }, { pubkey: POOL }], instructions: [{ programId: 'pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA' }] } } };
   }
 };

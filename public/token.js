@@ -107,12 +107,12 @@ export async function token(el, ctx) {
   let hover = false;
   async function draw(fit) {
     const id = ++cid;
-    if (!t.pool) { if (!chart) empty('Just launched', 'The chart starts with the first trades, usually within a couple of minutes.'); return; }
+    if (!t.pool) { if (!chart) empty('Just launched', 'The chart starts with the first trades, within seconds of them happening.'); return; }
     let data;
     try { data = await api(`/api/token/${mint}/candles?pool=${t.pool}&frame=${st.frame}`); }
     catch (e) { if (ctx.live() && !chart) empty('Chart unavailable', e.message); return; }
     if (!ctx.live() || id !== cid) return;
-    if (!data.length) { if (!chart) empty('No candles yet', 'Trades appear here a minute or two after launch.'); return; }
+    if (!data.length) { if (!chart) empty('No candles yet', 'Trades appear here within seconds.'); return; }
     lc ||= await import('/vendor/charts.js');
     if (!ctx.live() || id !== cid) return;
     raw = data;
@@ -196,6 +196,7 @@ export async function token(el, ctx) {
     if (e.target.closest('[data-claim]') && !claiming) payFees();
   };
   await Promise.all([draw(true), tab(true)]);
-  ctx.every(6_000, async () => { try { d = await api(`/api/token/${mint}`); if (ctx.live()) { const first = !t.pool; t = d.token; paint(); pulse(); if (first && t.pool) draw(true); } } catch { /* keep last good */ } });
-  ctx.every(30_000, () => { draw(); tab(); });
+  ctx.every(3_000, async () => { try { d = await api(`/api/token/${mint}`); if (ctx.live()) { const first = !t.pool; t = d.token; paint(); pulse(); if (first && t.pool) draw(true); } } catch { /* keep last good */ } });
+  ctx.every(5_000, () => { draw(); if (st.tab === 'trades') tab(); });
+  ctx.every(30_000, () => { if (st.tab !== 'trades') tab(); });
 }

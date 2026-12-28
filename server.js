@@ -73,6 +73,7 @@ const ours = (req, res, next) => (market.listed(req.params.address) ? next() : r
 app.use('/api/token/:address', ours);
 route('/api/token/:address', async (req, res) => {
   const { address } = req.params;
+  treasury.watch();
   const [, pools] = await Promise.all([settle(market.fresh(address)), settle(src.pools(address))]);
   if (pools?.length) market.enrich(address, pools);
   res.json({ token: market.get(address), pools: pools || [], profile: registry.profile(address), claims: registry.canWrite(), split: launch.enabled() ? await settle(launch.checkSplit(address)) : null, devPct: launch.get(address)?.devPct || null, liquidity: launch.TREASURY ? treasury.liquidity(address) : null, owed: await settle(treasury.creatorOwed(address)) });
@@ -80,8 +81,11 @@ route('/api/token/:address', async (req, res) => {
 
 const STEP = { '1m': 60, '5m': 300, '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400 };
 // Uses the chart feed, or the coin's own trades from the chain if the feed is empty or down.
-async function orChain(feed, mint, make) {
+async function orChain(feed, mint, make, first) {
   let list = null, error = null;
+  treasury.watch();
+  // Our own reading of the chain is seconds behind a trade. The feeds are a minute or more.
+  if (first) { const mine = treasury.tape(mint), usd = mine.length ? (await settle(src.usdPrices()))?.pump : null; if (usd) return make(mine, usd); }
   try { list = await feed(); if (list.length) return list; } catch (e) { error = e; }
   const own = treasury.tape(mint), usd = own.length ? (await settle(src.usdPrices()))?.pump : null;
   if (usd) return make(own, usd);
@@ -92,11 +96,11 @@ route('/api/token/:address/candles', async (req, res) => {
   const { pool } = req.query;
   if (!ADDRESS.test(pool || '')) return res.json([]);
   const frame = src.FRAMES[req.query.frame] ? req.query.frame : '15m';
-  res.json(await orChain(() => src.candles(pool, req.params.address, frame), req.params.address, (list, usd) => tape.candles(list, usd, STEP[frame])));
+  res.json(await orChain(() => src.candles(pool, req.params.address, frame), req.params.address, (list, usd) => tape.candles(list, usd, STEP[frame]), market.young(req.params.address)));
 });
 route('/api/token/:address/trades', async (req, res) => {
   if (!ADDRESS.test(req.query.pool || '')) return res.json([]);
-  res.json(await orChain(() => src.trades(req.query.pool, req.params.address), req.params.address, tape.recent));
+  res.json(await orChain(() => src.trades(req.query.pool, req.params.address), req.params.address, tape.recent, true));
 });
 route('/api/token/:address/holders', async (req, res) => {
   const { address } = req.params;
@@ -164,7 +168,7 @@ app.post('/api/launch/image', limit('img', 30), express.raw({ type: () => true, 
 app.post('/api/launch/prepare', limit('prep', 60), express.json({ limit: '8kb' }), act((req) => launch.prepare(req.body || {}, launch.baseUrl(req))));
 app.post('/api/launch/submit', limit('send', 20), express.json({ limit: '8kb' }), act((req) => launch.submit(req.body || {})));
 app.get('/api/launch/:address', (req, res) => { const r = launch.get(req.params.address); return r ? res.json({ mint: r.mint, status: r.status, tx: r.tx }) : res.status(404).json({ error: 'Not found' }); });
-app.get('/api/treasury', act(() => treasury.overview()));
+app.get('/api/treasury', act(() => { treasury.watch(); return treasury.overview(); }));
 app.get('/api/treasury/check/:address', limit('check', 60), act((req) => { if (!launch.TREASURY) throw Object.assign(new Error('The treasury isn’t open yet.'), { status: 400 }); return treasury.check(req.params.address); }));
 app.post('/api/treasury/payout', limit('pay', 200), express.json({ limit: '8kb' }), act((req) => treasury.preparePayout(req.body || {})));
 app.post('/api/treasury/liquidity', limit('pay', 200), express.json({ limit: '8kb' }), act((req) => treasury.prepareLiquidity(req.body || {})));

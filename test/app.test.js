@@ -344,6 +344,20 @@ test('trades are read from the pool side, and launches or liquidity are ignored'
   assert.equal(readTrade(swap('V', 'me', 'M', 500, -20, 5000), 'M', PUMP, 'V'), null, 'both sides moved together');
   assert.equal(readTrade({ ...swap('V', 'me', 'M', 500, 20, 5000), meta: { err: {} } }, 'M', PUMP, 'V'), null);
 });
+test('a trade shows up as soon as it is confirmed, once, and never counts towards closing a week', async () => {
+  const rec = launch.live()[0], venue = pump.bondingCurvePda(new w3.PublicKey(rec.mint)).toBase58(), who = w3.Keypair.generate().publicKey.toBase58(), at = Math.floor(Date.now() / 1000) * 1000;
+  const before = treasury._test.trades.length, seenBefore = treasury.tape(rec.mint).length, had = chain.history.get(venue) || [], account = (n) => chain.accounts.set(venue, { data: [Buffer.from(`state ${n}`).toString('base64'), 'base64'], owner: PUMP, lamports: 1, executable: false }), old = chain.accounts.get(venue);
+  account(1); await treasury.pulse();
+  chain.history.set(venue, [...had, { sig: 'live1', tx: swap(venue, who, rec.mint, 1e6, 30000, at) }, { sig: 'live2', tx: swap(venue, who, rec.mint, -1e6, -10000, at) }]);
+  account(2); await treasury.pulse(); await treasury.pulse();
+  assert.equal(treasury.tape(rec.mint).length, seenBefore + 2, 'both are there, once');
+  assert.equal((await get(`/api/treasury/check/${who}`)).body.net, -20000);
+  assert.equal(treasury._test.trades.length, before, 'but neither is settled yet');
+  await treasury.index();
+  assert.equal(treasury._test.trades.filter((t) => t.wallet === who).length, 2, 'settled later'); assert.equal(treasury.tape(rec.mint).filter((t) => t.wallet === who).length, 2, 'and still counted once');
+  // put things back
+  treasury._test.trades.splice(0, 1e9, ...treasury._test.trades.filter((t) => t.wallet !== who)); treasury._test.fresh.clear(); chain.history.set(venue, had); if (old) chain.accounts.set(venue, old); else chain.accounts.delete(venue);
+});
 test('a week closes once, refunds are signed by the treasury wallet and never sent twice', async () => {
   const from = weekStart(Date.now()), coinRec = launch.live()[0], venue = pump.bondingCurvePda(new w3.PublicKey(coinRec.mint)).toBase58();
   const K = () => w3.Keypair.generate().publicKey.toBase58(), hurt = [K(), K()];

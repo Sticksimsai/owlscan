@@ -17,22 +17,25 @@ export const flow = () => `<div class="flowmap" role="img" aria-label="The $100 
 
 export async function treasury(el, ctx) {
   el.innerHTML = `<div class="head"><div><h1>Treasury</h1><p>A reserve for people who lose on coins launched here.</p></div></div><div id="t">${skeleton(8)}</div>`;
-  let last;
+  let last, shown;
   async function load() {
     let d; try { d = await api('/api/treasury'); } catch (e) { if (ctx.live() && !last) $('#t').innerHTML = msg('Couldn’t load the treasury', e.message, true); return; }
     if (!ctx.live()) return;
     const typed = $('#who')?.value, focus = document.activeElement?.id === 'who', found = $('#found')?.innerHTML;
     last = d;
+    const same = JSON.stringify(d); if (same === shown) return; shown = same; // nothing moved, so leave the page alone
+    const open = [...document.querySelectorAll('#t details')].map((x) => x.open);
     if (!d.open) { $('#t').innerHTML = `${flow()}<div class="first"><h2>The treasury opens with the first launch.</h2><p>Every launch puts in $100, and half of each coin’s 1% fee stays here for refunds.</p><a class="btn light" href="/docs#refunds">Read the refund rules</a></div>`; return; }
     const w = d.week, pot = w.pot.pump * d.prices.pump + w.pot.sol * d.prices.sol, lp = d.liquidity;
     $('#t').innerHTML = `<div class="vault"><div><span>Holding now</span><b>${usd(d.usd)}</b><small>${compact(d.holdings.pump)} PUMP and ${d.holdings.sol.toFixed(2)} SOL in ${wallet(d.wallet)}</small></div>
       <div><span>This week’s pot</span><b>${usd(pot)}</b><small>Closes in ${left(w.to)}, Monday 00:00 UTC</small></div></div>${flow()}
     <div class="strip"><div><span>Coins launched</span><b>${count(d.launches)}</b></div><div><span>In from launches</span><b>${usd(d.fromLaunches)}</b></div><div><span>Refunded so far</span><b>${usd(d.refunded)}</b></div><div><span>Paid to creators</span><b>${usd(lp.creators.paid * d.prices.pump)}</b></div><div><span>Added to pools</span><b>${usd(lp.added * d.prices.pump)}</b></div><div><span>Down this week</span><b>${count(w.people)} wallet${w.people === 1 ? '' : 's'}</b></div><div><span>Covering</span><b>${w.lost ? `${Math.round(w.back * 100)}%` : '–'}</b></div></div>
-    <div class="cols"><div><section class="box"><header><h2>If the week closed now</h2>${w.upToDate ? '' : '<span class="tag warn">Catching up on trades</span>'}</header>${w.payouts.length ? table([['Wallet', 'l'], ['Lost'], ['Would get back']], w.payouts.map((p) => `<tr><td class="l">${wallet(p.wallet)}</td><td class="down">${usd(p.loss * d.prices.pump)}</td><td>${usd(worth(p, d.prices))} <span class="dim">${amount(p)}</span></td></tr>`)) + '<p class="note" style="border:0">An estimate. It moves with every trade and with the price of PUMP and SOL.</p>' : msg('Nobody is down this week', 'Sales at a loss show up here within a few minutes.')}</section>
+    <div class="cols"><div><section class="box"><header><h2>If the week closed now</h2>${w.upToDate ? '' : '<span class="tag warn">Catching up on trades</span>'}</header>${w.payouts.length ? table([['Wallet', 'l'], ['Lost'], ['Would get back']], w.payouts.map((p) => `<tr><td class="l">${wallet(p.wallet)}</td><td class="down">${usd(p.loss * d.prices.pump)}</td><td>${usd(worth(p, d.prices))} <span class="dim">${amount(p)}</span></td></tr>`)) + '<p class="note" style="border:0">An estimate. It moves with every trade and with the price of PUMP and SOL.</p>' : msg('Nobody is down this week', 'Sales at a loss show up here within seconds.')}</section>
     ${lp.coins.length ? `<section class="box"><header><h2>Where each coin’s fees went</h2></header>${table([['Coin', 'l'], ['Paid to creator'], ['Ready for creator'], ['Added to pool'], ['Waiting for pool']], lp.coins.map((c) => `<tr><td class="l"><a class="lnk" href="/token/${esc(c.mint)}">${esc(c.symbol)}</a></td><td>${compact(c.creator.paid)}</td><td>${compact(c.creator.due)}</td><td>${compact(c.added)} ${c.adds[0] ? txLink(c.adds[0].tx) : ''}</td><td>${compact(c.waiting)}</td></tr>`))}<p class="note" style="border:0">All in PUMP, and only the half that isn’t for refunds. It’s held in its own wallet, never in the treasury.</p></section>` : ''}
     <section class="box"><header><h2>Past weeks</h2></header>${d.rounds.length ? d.rounds.map((r) => `<details class="round"><summary><b>${day(r.from)} to ${day(r.to - 1)}</b><span>${r.people ? `${count(r.people)} refunded ${Math.round(r.back * 100)}% of their loss` : 'No losses to refund'}</span></summary>${r.payouts.length ? table([['Wallet', 'l'], ['Lost'], ['Refund'], ['Status']], r.payouts.map((p) => `<tr><td class="l">${wallet(p.wallet)}</td><td>${usd(p.loss * r.prices.pump)}</td><td>${amount(p)}</td><td>${p.tx ? txLink(p.tx) : `<span class="tag ${STATE[p.status][0]}">${STATE[p.status][1]}</span>`}</td></tr>`)) : ''}</details>`).join('') : msg('The first week is still running', 'Each closed week and every refund sent will be listed here.')}</section></div>
     <aside><section class="box pay"><h2>Check a wallet</h2><form id="look"><input id="who" placeholder="Wallet address" aria-label="Wallet address" autocomplete="off" spellcheck="false"><button class="btn main">Check</button></form><div id="found" role="status"></div></section>
     <section class="box pay rules"><h2>The rules</h2><ul><li>Weeks run Monday to Monday, UTC.</li><li>Up to half the treasury is shared out. The rest stays in reserve.</li><li>Creators’ and pools’ money is kept in a separate wallet.</li><li>Shares follow the size of your loss, after wins are taken off.</li><li>You never get back more than you lost.</li><li>Refunds aren’t guaranteed. If losses are bigger than the pot, you get part of it.</li></ul><a class="lnk" href="/docs#refunds">Full rules</a></section></aside></div>`;
+    document.querySelectorAll('#t details').forEach((x, i, all) => { x.open = Boolean(open[i - (all.length - open.length)]); });
     if (typed) { $('#who').value = typed; $('#found').innerHTML = found; if (focus) $('#who').focus(); }
     $('#look').onsubmit = look;
   }
@@ -46,7 +49,7 @@ export async function treasury(el, ctx) {
       out.innerHTML = `<p>${now}</p>${c.past.map((p) => `<p class="dim">Week of ${day(Date.parse(p.id))}: ${amount(p)} ${p.tx ? txLink(p.tx) : STATE[p.status][1].toLowerCase()}</p>`).join('')}`;
     } catch (err) { out.innerHTML = `<p class="down">${esc(err.message)}</p>`; }
   }
-  await load(); ctx.every(30_000, load);
+  await load(); ctx.every(2_000, load);
 }
 
 // Only useful to whoever holds the treasury wallet: approve each week's refunds and pool top-ups.
@@ -69,7 +72,7 @@ export async function payouts(el, ctx) {
       say.textContent = 'Approve it in your wallet';
       const r = await post('/api/treasury/submit', { id: p.id, tx: await by.signTx(p.tx) });
       if (r.status !== 'paid') { say.textContent = 'Solana is slow. Wait a minute, then reload this page.'; return; }
-      say.textContent = 'Collected. The numbers here update within a minute or two.';
+      say.textContent = 'Collected. The numbers here update within seconds.';
     } catch (err) { say.className = 'say down'; say.textContent = why(err, 'Nothing was collected.'); b.disabled = false; }
   }
   async function topUp(b) {
