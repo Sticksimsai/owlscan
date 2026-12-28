@@ -34,11 +34,14 @@ export async function coins(el, ctx) {
   el.innerHTML = `<section class="hero"><div class="pitch"><h1>Slop stops here.</h1><p>Launching a coin costs $100. That keeps throwaway coins out, and the money goes into a treasury for people who lose.</p><div class="row"><a class="btn go" href="/launch">Launch a coin</a><a class="btn" href="/docs">How it works</a></div></div>
   <div class="film"><video id="film" src="/film.mp4" poster="/film.jpg" muted loop playsinline preload="metadata" aria-label="PumpScreener in 30 seconds: launching costs $100, which stops slop. Half of every coin’s fees goes to the treasury, which pays part back to people who lose."></video><button id="play" class="play" aria-label="Pause the video"></button></div>
   <div class="stats" id="sum">${['Treasury', 'Coins launched', '24h volume', 'Paid back'].map((k) => `<div><span>${k}</span><b>–</b></div>`).join('')}</div></section>
+  <section class="main" id="main-coin" hidden></section>
   <section id="here"><div class="sec"><h2>Top movers <span class="livetag">Live</span></h2><div class="picks">${seg('Time window', 'win', WIN, st.movers)}<button class="btn roller" data-roll aria-pressed="true">Pause</button></div></div><div class="movers" id="movers"><div class="sk"></div></div></section>
   <section><div class="sec"><h2>All coins</h2><div class="picks" id="tools"><div class="seg" id="sorts" role="group" aria-label="Sort by">${sorts()}</div>${seg('Show', 'show', SHOW, st.show)}${seg('Layout', 'look', LOOK, look)}</div></div><div id="list">${skeleton(5)}</div></section>`;
   let n = 0, coinsNow = null, money = null, beat = 0;
   function stats() {
-    const v = [money?.open ? usd(money.usd) : '–', coinsNow ? count(coinsNow.totals.coins) : '–', coinsNow ? usd(coinsNow.totals.volume) : '–', money?.open ? usd(money.refunded) : '–'];
+    const t = coinsNow?.official, box = $('#main-coin'); box.hidden = !t;
+    if (t) { const h = `<a class="mc" href="${esc(link(t))}">${icon(t)}<span><b>$${esc(t.symbol)}</b><small>Our main coin</small></span></a><span class="mcap"><i>Market cap</i><b>${cap(t)}</b>${chip(t.stats.h24.change)}</span><button class="ca" data-copy="${esc(t.mint)}" title="Copy the contract address"><i>CA</i><code>${esc(t.mint)}</code><u>Copy</u></button>`; if (box._h !== h) { box._h = h; box.innerHTML = h; } }
+    const v = [money?.open ? usd(money.usd) : '–', coinsNow ? count(coinsNow.totals.launched) : '–', coinsNow ? usd(coinsNow.totals.volume) : '–', money?.open ? usd(money.refunded) : '–'];
     $$('#sum b').forEach((b, i) => { b.innerHTML = v[i]; });
   }
   const treasury = async () => { money = await api('/api/treasury').catch(() => money); if (ctx.live()) stats(); };

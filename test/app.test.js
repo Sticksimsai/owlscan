@@ -358,6 +358,17 @@ test('a trade shows up as soon as it is confirmed, once, and never counts toward
   // put things back
   treasury._test.trades.splice(0, 1e9, ...treasury._test.trades.filter((t) => t.wallet !== who)); treasury._test.fresh.clear(); chain.history.set(venue, had); if (old) chain.accounts.set(venue, old); else chain.accounts.delete(venue);
 });
+test('the main coin gets a page and counts losses, but never touches creator or pool money', async () => {
+  const { mint, wallet } = launch.OFFICIAL, launched = (await get('/api/treasury')).body.launches; launch.addOfficial();
+  try {
+    const page = (await get(`/api/token/${mint}`)).body; assert.equal(page.token.symbol, 'SLOPLESS'); assert.equal(page.token.official, true); assert.equal(page.owed, null, 'nothing to receive');
+    assert.equal((await get('/api/coins')).body.official.mint, mint); assert.equal((await get('/api/treasury')).body.launches, launched, 'it never paid the $100');
+    for (const p of ['receive', 'liquidity', 'claim']) assert.equal((await post(`/api/treasury/${p}`, { wallet: p === 'liquidity' ? WALLET : wallet, mint })).status, 400, p);
+    const venue = pump.bondingCurvePda(new w3.PublicKey(mint)).toBase58(), who = w3.Keypair.generate().publicKey.toBase58(), at = Math.floor(Date.now() / 1000) * 1000, old = treasury._test.trades.length;
+    chain.history.set(venue, [{ sig: 'm1', tx: swap(venue, who, mint, 1e6, 30000, at) }, { sig: 'm2', tx: swap(venue, who, mint, -1e6, -10000, at) }]);
+    await treasury.index(); assert.equal((await get(`/api/treasury/check/${who}`)).body.net, -20000); treasury._test.trades.length = old; chain.history.delete(venue);
+  } finally { launch.dropOfficial(); }
+});
 test('a week closes once, refunds are signed by the treasury wallet and never sent twice', async () => {
   const from = weekStart(Date.now()), coinRec = launch.live()[0], venue = pump.bondingCurvePda(new w3.PublicKey(coinRec.mint)).toBase58();
   const K = () => w3.Keypair.generate().publicKey.toBase58(), hurt = [K(), K()];
