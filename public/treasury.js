@@ -11,7 +11,7 @@ const worth = (p, pr) => p.pump * pr.pump + p.sol * pr.sol;
 export const flow = () => `<div class="flowmap" role="img" aria-label="The $100 from every launch and half of the 1% fee on every trade go to the treasury for weekly refunds. The other half of the fee goes to the coin’s creator until it graduates, then into the coin’s own pool.">
   <div class="fm-in"><div><b>$100</b><span>from every launch</span></div><div><b>1%</b><span>of every trade</span></div></div>
   <svg viewBox="0 0 120 160" preserveAspectRatio="none" aria-hidden="true"><path class="wire" d="M0 40C60 40 60 80 120 80M0 120C60 120 60 80 120 80"/><path class="pulse" d="M0 40C60 40 60 80 120 80M0 120C60 120 60 80 120 80"/></svg>
-  <div class="fm-mid"><img src="/logo.svg" alt="" width="64" height="64"><b>Split at launch</b></div>
+  <div class="fm-mid"><svg width="44" height="52" viewBox="0 0 44 52" aria-hidden="true"><path d="M11 24v-8a11 11 0 0 1 22 0v8" fill="none" stroke="#f4f4f2" stroke-width="6"/><rect x="2" y="22" width="40" height="28" rx="7" fill="#4ade80"/><rect x="19" y="31" width="6" height="11" rx="3" fill="#062312"/></svg><b>Split at launch</b></div>
   <svg viewBox="0 0 120 160" preserveAspectRatio="none" aria-hidden="true"><path class="wire" d="M0 80C60 80 60 27 120 27M0 80H120M0 80C60 80 60 133 120 133"/><path class="pulse" d="M0 80C60 80 60 27 120 27M0 80H120M0 80C60 80 60 133 120 133"/></svg>
   <div class="fm-out"><div><b>Weekly refunds</b><span>the $100 and 0.5%, via the treasury</span></div><div><b>The creator</b><span>0.5% until the coin graduates</span></div><div><b>The coin’s own pool</b><span>0.5% after it graduates</span></div></div></div>`;
 
