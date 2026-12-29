@@ -63,13 +63,13 @@ route('/api/search', async (req, res) => {
   if (ADDRESS.test(q)) {
     if (market.listed(q)) return res.json({ go: `/token/${q}` });
     const k = await settle(src.accountKind(q));
-    return res.json(k?.kind === 'token' ? { results: [], note: 'That coin wasn’t launched on PumpScreener.' } : { go: `/wallet/${k?.owner || q}` });
+    return res.json(k?.kind === 'token' ? { results: [], note: 'That coin wasn’t launched on Slopless.' } : { go: `/wallet/${k?.owner || q}` });
   }
   res.json({ results: market.search(q) });
 });
 
 // Coin pages exist only for coins launched here.
-const ours = (req, res, next) => (market.listed(req.params.address) ? next() : res.status(404).json({ error: 'This coin wasn’t launched on PumpScreener.' }));
+const ours = (req, res, next) => (market.listed(req.params.address) ? next() : res.status(404).json({ error: 'This coin wasn’t launched on Slopless.' }));
 app.use('/api/token/:address', ours);
 route('/api/token/:address', async (req, res) => {
   const { address } = req.params;
@@ -200,5 +200,5 @@ if (process.env.NODE_ENV !== 'test') {
   treasury.startLoops();
   if (process.env.MIRROR_URL) registry.startMirror(process.env.MIRROR_URL);
   const port = process.env.PORT || 3000;
-  app.listen(port, '0.0.0.0', () => { console.log(`PumpScreener listening on ${port}`); market.touch(); });
+  app.listen(port, '0.0.0.0', () => { console.log(`Slopless listening on ${port}`); market.touch(); });
 }

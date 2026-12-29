@@ -512,7 +512,7 @@ test('a clear refusal from Solana isn’t hidden by asking a backup', async () =
 test('shared links show the coin, safely', async () => {
   const { page } = await import('../lib/page.js'), r = launch.live()[0]; const name = r.name; r.name = '"><script>x</script>$&';
   try { const h = page(`/token/${r.mint}`); assert.ok(h.includes('og:title') && !h.includes('<script>x') && h.includes('$&amp;')); } finally { r.name = name; }
-  assert.match(page('/'), /summary_large_image/); assert.match(page('/token/nope'), /og:title" content="PumpScreener"/);
+  assert.match(page('/'), /summary_large_image/); assert.match(page('/token/nope'), /og:title" content="Slopless"/);
 });
 test('extra links take a name or a link, and nothing off-site', async () => {
   const { LINKS, SOCIAL, readLink } = await import('../public/links.js'), url = (k, v) => readLink(k, v)?.url ?? null;

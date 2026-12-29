@@ -1,4 +1,4 @@
-# PumpScreener
+# Slopless
 
 Launch a Solana coin with its picture, banner and links already in place, then follow it live. Only coins launched here are listed.
 

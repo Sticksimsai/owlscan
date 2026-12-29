@@ -1,51 +1,33 @@
-# Draws the PumpScreener mark: a pixel P with a green candle that pumps into its bowl.
-# Run from the repo root: python3 brand/make.py
-from PIL import Image, ImageDraw
-P=["11111.","111111","11..11","11..11","111111","11111.","11....","11...."]
-CELLS={(c,r) for r,row in enumerate(P) for c,v in enumerate(row) if v=='1'}
-WHITE,GREEN,HOT,BG,OFF=(244,244,242),(74,222,128),(200,255,220),(0,0,0),(15,15,15)
-N=12                      # LED grid; the 6x8 letter sits at (3,2)
-def frame(size,core=2,flash=-1,trail=0,squash=False,leds=True):
-    u=size//(N); off=(size-u*N)//2; g=max(1,u//12) if leds else 0
-    im=Image.new('RGB',(size,size),BG); d=ImageDraw.Draw(im)
-    def px(c,r,col): 
-        x,y=off+(c+3)*u,off+(r+2)*u; d.rectangle((x+g,y+g,x+u-1-g,y+u-1-g),fill=col)
-    if leds:
-        for r in range(-2,10):
-            for c in range(-3,9): px(c,r,OFF)
-    for c,r in CELLS:
-        ring=max(abs(c-2.5),abs(r-2.5))-.5
-        px(c,r,HOT if ring==flash else GREEN if flash-1<=ring<flash and flash>0 else WHITE)
-    if core is not None:
-        for i in range(trail,0,-1):
-            a=.55/i
-            for c in(2,3):
-                r=core+1+i
-                if r<10: px(c,r,tuple(int(v*a) for v in GREEN) if (c,r) not in CELLS else tuple(int(w*(1-a)+v*a) for w,v in zip(WHITE,GREEN)))
-        for r in ((core+1,) if squash else (core,core+1)):
-            for c in(2,3):
-                if r<10: px(c,r,HOT if flash==1 else GREEN)
-    return im
-def seq(size,**k):
-    F=[(frame(size,**k),1500)]
-    F+=[(frame(size,core=2,squash=True,**k),90)]
-    F+=[(frame(size,core=c,**k),55) for c in(4,6,8)]+[(frame(size,core=None,**k),240)]
-    F+=[(frame(size,core=8,**k),130),(frame(size,core=8,squash=True,**k),170)]
-    F+=[(frame(size,core=c,trail=t,**k),50) for c,t in((7,1),(6,2),(5,3),(4,3),(3,3),(1,3))]
-    F+=[(frame(size,core=2,trail=2,flash=1,**k),60),(frame(size,flash=2,**k),70),(frame(size,flash=3,**k),70),(frame(size,flash=4,**k),70),(frame(size,flash=5,**k),70)]
-    return F
+# Draws the Slopless pig: even the pig won't touch slop.
+# Run from the repo root: python3 brand/make.py   (needs Chrome and playwright)
+import io
+from PIL import Image
+from playwright.sync_api import sync_playwright
+K,G,PK,PD,W='#0b0b0b','#4ade80','#ff9fb5','#f0708d','#fff'
+EAR=lambda f:f'<g{f}><path d="M38 21C30 10 17 7 9 12c-4 9 0 22 10 29 3-9 10-16 19-20z" fill="{PK}" stroke="{K}" stroke-width="4" stroke-linejoin="round"/><path d="M9 12c-4 9 0 22 10 29 2-6 5-10 9-14-3-8-11-14-19-15z" fill="{PD}" stroke="{K}" stroke-width="4" stroke-linejoin="round"/></g>'
+def pig(look=5,shut=0,brow=0,sn=0,cls=False):
+    c=lambda n:f' class="{n}"' if cls else ''
+    s=EAR('')+EAR(' transform="matrix(-1 0 0 1 100 0)"')+f'<path d="M50 17c25 0 40 17 40 38 0 23-16 38-40 38S10 78 10 55c0-21 15-38 40-38z" fill="{PK}" stroke="{K}" stroke-width="4"/>'
+    for i,x in enumerate((33,67)):
+        s+=f'<circle cx="{x}" cy="46" r="10.5" fill="{W}" stroke="{K}" stroke-width="3.5"/><circle{c("e")} cx="{x+look}" cy="49.5" r="4.6" fill="{K}"/>'
+        s+=f'<path{c("lid")} d="M{x-12.2} {47+brow}a12.2 12.2 0 0 1 24.4 0z" fill="{PD}" stroke="{K}" stroke-width="3.5" stroke-linejoin="round"/>'
+        if shut or cls: s+=f'<g{c("shut")}><circle cx="{x}" cy="46" r="10.5" fill="{PD}" stroke="{K}" stroke-width="3.5"/><path d="M{x-10} 49q10 7 20 0" fill="none" stroke="{K}" stroke-width="3.5"/></g>'
+    s+=f'<g{c("sn")} transform="translate(0 {sn})"><ellipse cx="50" cy="65" rx="18" ry="12" fill="{PD}" stroke="{K}" stroke-width="4"/><ellipse cx="43.5" cy="65" rx="3" ry="4.8" fill="{K}"/><ellipse cx="56.5" cy="65" rx="3" ry="4.8" fill="{K}"/></g>'
+    return s+f'<path d="M42 84q8-5 17-1" fill="none" stroke="{K}" stroke-width="4" stroke-linecap="round"/>'
+DISC=f'<circle cx="50" cy="50" r="50" fill="{G}"/>'
+fit=lambda p,k=.76,y=1:f'<g transform="translate(50 {50+y}) scale({k}) translate(-50 -50)">{p}</g>'
+def svg(inner,size='',box='0 0 100 100'): return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{box}"{size}>{inner}</svg>'
 if __name__=='__main__':
-    F=seq(480); pal=Image.new('P',(1,1))
-    F[0][0].save('brand/pumpscreener.gif',save_all=True,append_images=[f for f,_ in F[1:]],duration=[t for _,t in F],loop=0,optimize=False,disposal=1)
-    frame(960).save('brand/pumpscreener.png'); frame(180,leds=False).save('public/icon.png')
-    path='M0 0h5v1h1v4h-1v1h-3v2h-2zM2 2v2h2v-2z'
-    still=f'<path fill="#f4f4f2" fill-rule="evenodd" d="{path}"/><path fill="#4ade80" d="M2 2h2v2h-2z"/>'
-    open('public/favicon.svg','w').write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -2 12 12"><path d="M-3-2h12v12H-3z"/>{still}</svg>\n')
-    css='''.p{animation:p 5s infinite step-end}.c{animation:c 5s infinite step-end}
-@keyframes c{0%{transform:none}62%{transform:translateY(2px)}63%{transform:translateY(4px)}64%{transform:translateY(6px);opacity:1}65%{opacity:0;transform:translateY(6px)}72%{opacity:1;transform:translateY(5px)}76%{transform:translateY(4px)}77%{transform:translateY(3px)}78%{transform:translateY(2px)}79%{transform:translateY(1px)}80%{transform:translateY(-1px)}82%{transform:none}}
-@keyframes p{0%{fill:#f4f4f2}81%{fill:#c8ffdc}83%{fill:#4ade80}86%{fill:#f4f4f2}}
-@media(prefers-reduced-motion:reduce){.p,.c{animation:none}}'''
-    open('public/logo.svg','w').write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 6 8" shape-rendering="crispEdges"><style>{css}</style>{still.replace("<path fill=",chr(60)+"path class=\"p\" fill=",1).replace("<path fill=\"#4ade80\"","<path class=\"c\" fill=\"#4ade80\"")}</svg>\n')
-    w=[0,1,3,6,8,10,12,14,15,17]; s=Image.new('RGB',(240*5,480))
-    for i,k in enumerate(w): s.paste(F[k][0].resize((240,240)),(i%5*240,i//5*240))
-    s.save('shots/strip.png')
+    # looks one way, then the other, blinks slowly, sniffs, goes back to judging you
+    F=[(dict(),1400)]+[(dict(look=l),45) for l in(3,0,-3)]+[(dict(look=-5),800)]+[(dict(look=-5,sn=n),70) for n in(-2.5,0,-2.5,0)]+[(dict(look=-5),350),(dict(shut=1),420)]+[(dict(look=5,brow=-3),240),(dict(),900)]
+    with sync_playwright() as p:
+        b=p.chromium.launch(executable_path='/usr/bin/google-chrome'); g=b.new_page()
+        def shot(size,inner,bg,clear=False,box='0 0 100 100'):
+            g.set_viewport_size({'width':size,'height':size}); g.set_content(f'<body style="margin:0;background:{bg}">'+svg(inner,f' width="{size}" height="{size}" style="display:block"',box)); return Image.open(io.BytesIO(g.screenshot(omit_background=clear)))
+        shot(1000,fit(pig(),.7),G).convert('RGB').save('brand/slopless.png'); shot(1000,pig(),'transparent',True,'0 3 100 95').save('brand/slopless-clear.png')
+        shot(180,fit(pig(),.76),G).convert('RGB').save('public/icon.png')
+        im=[shot(500,fit(pig(**k),.7),G).convert('RGB').quantize(48,dither=0) for k,_ in F]
+        im[0].save('brand/slopless.gif',save_all=True,append_images=im[1:],duration=[t for _,t in F],loop=0,optimize=False)
+    open('public/favicon.svg','w').write(svg(DISC+fit(pig(),.84))+'\n')
+    css='.e{animation:e 7s infinite}.shut{opacity:0;animation:s 7s infinite step-end}@keyframes e{0%,55%{transform:none}58%,78%{transform:translateX(-10px)}81%,100%{transform:none}}@keyframes s{0%,77.9%{opacity:0}78%{opacity:1}81.5%{opacity:0}}@media(prefers-reduced-motion:reduce){.e,.shut{animation:none}}'
+    open('public/logo.svg','w').write(svg(f'<style>{css}</style>'+DISC+fit(pig(cls=True),.8))+'\n')

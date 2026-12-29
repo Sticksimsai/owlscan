@@ -126,7 +126,7 @@ for (const k of SOCIAL) { const l = d[k] ? readLink(k, d[k]) : null, e = $(`#s-$
       tell('dim', 'Checking the launch on Solana');
       let p = await post('/api/launch/prepare', body);
       if (p.setup) {
-        tell('dim', 'This is the first launch on PumpScreener, so there’s a one-time setup. It costs under 0.01 SOL, separate from the launch, and nobody has to do it again. Approve it in your wallet');
+        tell('dim', 'This is the first launch on Slopless, so there’s a one-time setup. It costs under 0.01 SOL, separate from the launch, and nobody has to do it again. Approve it in your wallet');
         await post('/api/launch/submit', { id: p.setup.id, tx: await w.signTx(p.setup.tx) });
         tell('dim', 'Setting up'); body.table = p.setup.table; p = null;
         for (let i = 0; i < 25 && !p; i++) { await wait(1500); try { p = await post('/api/launch/prepare', body); } catch (e) { if (e.status !== 425) throw e; } }
