@@ -532,3 +532,18 @@ test('extra links take a name or a link, and nothing off-site', async () => {
 test('coins sort by market cap and holders, both ways', async () => {
   for (const k of ['mcap', 'holders']) for (const dir of ['desc', 'asc']) { const v = (await get(`/api/coins?sort=${k}&dir=${dir}`)).body.rows.map((r) => r[k]).filter((x) => x != null); assert.deepEqual(v, [...v].sort((a, b) => (dir === 'asc' ? a - b : b - a)), `${k} ${dir}`); }
 });
+test('launch addresses end in sLop and sign like any Solana key', async () => {
+  const { _test, ENDING } = await import('../lib/vanity.js'), seen = new Set();
+  for (let i = 0; i < 2; i++) {
+    let key; while (!(key = _test.look(500)));
+    assert.ok(key.address.endsWith(ENDING)); assert.ok(!seen.has(key.address)); seen.add(key.address);
+    const msg = crypto.randomBytes(200), pub = crypto.createPublicKey({ key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), new w3.PublicKey(key.address).toBuffer()]), format: 'der', type: 'spki' });
+    const sig = key.sign(msg); assert.ok(crypto.verify(null, msg, pub, sig)); assert.ok(!sig.equals(key.sign(msg)), 'a new nonce every time');
+  }
+});
+test('a cleared coin leaves every page but its trades still count', async () => {
+  const reg = await import('../lib/registry.js'), r = launch.live().find((x) => !x.official), before = (await get('/api/treasury')).body.launches;
+  reg.conceal(r.mint);
+  assert.ok(!(await get('/api/coins')).body.rows.some((t) => t.mint === r.mint)); assert.equal((await get(`/api/token/${r.mint}`)).status, 404);
+  assert.equal((await get('/api/treasury')).body.launches, before - 1); assert.ok(launch.isLive(r.mint));
+});

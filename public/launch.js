@@ -43,6 +43,7 @@ export async function launch(el, ctx) {
       <label class="fl"><span>Description <i id="count"></i></span><textarea name="description" maxlength="280" placeholder="What is this coin about?">${v('description')}</textarea></label>
       ${linkBox('twitter')}
       <div class="fl"><span>Website</span><span class="in fixed">${LOCK}<span>${esc(location.host)}/token/…</span><em>Locked</em></span><p class="dim small">Always the coin’s page here, so nobody can point buyers somewhere else.</p></div>
+      <div class="fl"><span>Contract address</span><span class="in fixed">${LOCK}<span>…<b class="up">sLop</b></span><em>Automatic</em></span><p class="dim small">Every coin launched here gets an address ending in sLop.</p></div>
       <div class="fl more"><span>More links, optional</span><div class="adds">${EXTRA.map((k) => `<button type="button" class="add" data-add="${k}" ${draft[k] ? 'hidden' : ''}>${glyph(k)}${LINKS[k].name}</button>`).join('')}</div></div>
       ${EXTRA.map((k) => linkBox(k, !draft[k])).join('')}
     </div>

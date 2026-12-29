@@ -60,7 +60,7 @@ export async function coins(el, ctx) {
     try {
       const d = await api(`/api/coins?${q}`);
       if (!ctx.live() || id !== n) return;
-      const same = !user && coinsNow && $('#list [data-cap]') && Boolean(coinsNow.totals.coins) === Boolean(d.totals.coins) && ++beat % 10;
+      const same = !user && coinsNow && $('#list [data-cap]') && Boolean(coinsNow.totals.launched) === Boolean(d.totals.launched) && ++beat % 10;
       coinsNow = d; stats();
       same ? tick() : draw();
     } catch (e) { if (ctx.live() && !coinsNow) { $('#here').hidden = true; $('#list').innerHTML = msg('Couldn’t load coins', e.message, true); } }
@@ -71,7 +71,7 @@ export async function coins(el, ctx) {
   const row = movers($('#movers'), past); ctx.onLeave(() => row.stop());
   let order = '';
   function draw() {
-    const d = coinsNow, none = !d.totals.coins; $('#tools').hidden = none;
+    const d = coinsNow, none = !d.totals.launched; $('#tools').hidden = none;
     $('#here').hidden = !d.movers?.length;
     row.set(d.movers || [], st.movers); $('[data-roll]').hidden = !row.rolls();
     const html = !d.rows.length ? `<div class="box">${none ? '<div class="msg"><b>No coins yet</b>The first launch shows up here.<br><a class="btn go" href="/launch">Launch the first coin</a></div>' : st.show ? msg('Nothing has graduated yet', 'Coins move here once they fill their Pump.fun curve.') : msg('Nothing to show', '')}</div>`
