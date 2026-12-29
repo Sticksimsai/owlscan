@@ -377,7 +377,7 @@ test('a week closes once, refunds are signed by the treasury wallet and never se
   await treasury.index();
   assert.equal(treasury._test.trades.length, 4, 'reading twice adds nothing');
   const o = (await get('/api/treasury')).body;
-  assert.equal(o.week.people, 2); assert.equal(o.week.lost, 60000); assert.equal(o.week.back, 1);
+  assert.equal(o.week.people, 2); assert.equal(o.week.down, 2); assert.equal(o.week.lost, 60000); assert.equal(o.week.back, 1);
   assert.ok(Math.abs(o.usd - (42.7 * o.prices.sol + 1e6 * 0.002)) < 1e-6);
   assert.equal((await get(`/api/treasury/check/${hurt[1]}`)).body.net, -40000);
   const now = Date.now; Date.now = () => from + WEEK + 3600e3;
