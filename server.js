@@ -12,6 +12,7 @@ import * as launch from './lib/launch.js';
 import * as treasury from './lib/treasury.js';
 import * as tape from './lib/tape.js';
 import * as vanity from './lib/vanity.js';
+import * as site from './lib/site.js';
 import { ipOf } from './lib/http.js';
 import { page } from './lib/page.js';
 
@@ -183,19 +184,21 @@ app.get('/media/:id', file(launch.mediaPath));
 app.get('/m/:id', file(launch.metaPath, 'application/json; charset=utf-8'));
 
 // Says what is healthy without naming who supplies it.
-app.get('/api/status', async (req, res) => res.json({ ...market.status(), solana: await src.ownRpc(), payout: launch.PAYOUT, profiles: registry.total(), claims: registry.canWrite(), launches: launch.enabled(), addressesReady: vanity.count(), sources: Object.fromEntries(Object.entries(health).map(([k, h]) => [k, h.lastFail && h.lastFail > (h.lastOk || 0) ? 'slow' : 'live'])) }));
-app.get('/healthz', (req, res) => res.json({ ok: true }));
+app.get('/api/status', async (req, res) => res.json({ ...market.status(), solana: await src.ownRpc(), payout: launch.PAYOUT, profiles: registry.total(), claims: registry.canWrite(), launches: launch.enabled(), addressesReady: vanity.count(), address: site.site(), sources: Object.fromEntries(Object.entries(health).map(([k, h]) => [k, h.lastFail && h.lastFail > (h.lastOk || 0) ? 'slow' : 'live'])) }));
+app.get('/healthz', (req, res) => res.json({ ok: true, site: 'slopless' }));
 app.use('/api', (e, req, res, next) => res.status(e.type === 'entity.too.large' ? 413 : 400).json({ error: e.type === 'entity.too.large' ? 'That image is over 2 MB. Pick a smaller one.' : 'That request wasn’t valid.' })); // eslint-disable-line no-unused-vars
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 
 app.get('/vendor/charts.js', (req, res) => res.sendFile('node_modules/lightweight-charts/dist/lightweight-charts.standalone.production.mjs', { root, headers: { 'Content-Type': 'text/javascript' }, maxAge: '7d' }));
 for (const f of ['inter', 'inter-tight']) app.get(`/vendor/${f}.woff2`, (req, res) => res.sendFile(`node_modules/@fontsource-variable/${f}/files/${f}-latin-wght-normal.woff2`, { root, maxAge: '365d' }));
 app.use(express.static(path.join(root, 'public'), { index: false, maxAge: 0 }));
+app.get(/.*/, (req, res, next) => { const to = !path.extname(req.path) && site.forward(req.hostname, req.originalUrl); return to ? res.redirect(302, to) : next(); });
 app.get(/.*/, (req, res) => (path.extname(req.path) ? res.status(404).end() : res.set('Cache-Control', 'no-cache').type('html').send(page(req.path))));
 
 if (process.env.NODE_ENV !== 'test') {
   // One forgotten error in the background should never take the site down.
   process.on('unhandledRejection', (e) => console.error('unhandled', e?.message || e));
+  site.startLoop();
   market.startLoops();
   launch.startLoops();
   treasury.startLoops();

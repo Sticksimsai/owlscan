@@ -547,3 +547,13 @@ test('a cleared coin leaves every page but its trades still count', async () => 
   assert.ok(!(await get('/api/coins')).body.rows.some((t) => t.mint === r.mint)); assert.equal((await get(`/api/token/${r.mint}`)).status, 404);
   assert.equal((await get('/api/treasury')).body.launches, before - 1); assert.ok(launch.isLive(r.mint));
 });
+test('the new domain takes over only once it really serves this site', async () => {
+  const s = await import('../lib/site.js'), real = globalThis.fetch, reply = (body) => { globalThis.fetch = async () => new Response(JSON.stringify(body)); };
+  try {
+    reply({ ok: true }); assert.equal(await s.check(), false, 'someone else’s page doesn’t count'); assert.equal(s.site(), 'https://owl.test'); assert.equal(s.forward('pumpscreener.app', '/docs'), null);
+    reply({ ok: true, site: 'slopless' }); assert.equal(await s.check(), true); assert.equal(s.site(), s.HOME);
+    assert.equal(s.forward('pumpscreener.app', '/token/x?a=1'), `${s.HOME}/token/x?a=1`); assert.equal(s.forward('pumpscreener.app', '//evil.com'), `${s.HOME}/`); assert.equal(s.forward('tryslopless.fun', '/'), null); assert.equal(s.forward('localhost', '/'), null);
+    assert.equal(launch.OFFICIAL.profile.website, `${s.HOME}/`);
+    globalThis.fetch = async () => { throw new Error('down'); }; await s.check(); assert.equal(s.moved(), true, 'one miss is forgiven'); for (let i = 0; i < 5; i++) await s.check(); assert.equal(s.site(), 'https://owl.test');
+  } finally { globalThis.fetch = real; }
+});
