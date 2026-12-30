@@ -555,3 +555,59 @@ test('links always use the new domain, and old addresses forward to it', async (
   try { process.env.NODE_ENV = 'production'; assert.equal(s.site(), 'https://tryslopless.fun'); assert.equal(launch.baseUrl({ hostname: 'pumpscreener.app' }), 'https://tryslopless.fun'); } finally { process.env.NODE_ENV = was; }
   assert.equal(s.forward('pumpscreener.app', '/token/x?a=1'), `${s.HOME}/token/x?a=1`); assert.equal(s.forward('pumpscreener.app', '//evil.com'), `${s.HOME}/`); assert.equal(s.forward('tryslopless.fun', '/'), null); assert.equal(s.forward('localhost', '/'), null);
 });
+
+test('a coin can be paired with a stock token, and its money is counted in that token', async () => {
+  const pairs = await import('../lib/pairs.js'), { NVDA } = await import('./mock.js'), t22 = new w3.PublicKey(T22), near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6 * Math.max(1, Math.abs(b)), `${a} vs ${b}`);
+  // The token as the chain has it: 8 decimals and a 1.01 multiplier.
+  const mintData = Buffer.alloc(226); mintData[44] = 8; mintData[45] = 1; mintData[165] = 1; mintData.writeUInt16LE(25, 166); mintData.writeUInt16LE(56, 168); mintData.writeDoubleLE(1.01, 202); mintData.writeBigInt64LE(2n ** 40n, 210); mintData.writeDoubleLE(3, 218);
+  assert.equal(pairs.multiplier(mintData), 1.01); assert.equal(pairs.multiplier(mintData, 2 ** 41 * 1000), 3, 'a new multiplier starts on its date'); assert.equal(pairs.multiplier(Buffer.alloc(82)), 1);
+  put(NVDA, mintData, T22);
+  await setGlobal();
+  const seed = (m, n) => Buffer.concat([new w3.PublicKey(m).toBuffer(), new BN(n).toArrayLike(Buffer, 'le', 8)]);
+  const control = (...l) => put(pump.QUOTE_CONTROL_PDA, Buffer.concat([Buffer.from(pump.pumpIdl.accounts.find((a) => a.name === 'QuoteControl').discriminator), Buffer.alloc(96), Buffer.from([l.length, 0, 0, 0]), ...l]), pump.PUMP_PROGRAM_ID);
+  const now = Date.now; let skip = 3e11; Date.now = () => now() + skip;
+  const old = treasury._test.trades.length;
+  try {
+    control(seed(PUMP, '576000000000'));
+    assert.equal((await post('/api/launch/prepare', await coin({ pair: 'NVDA' }))).status, 400, 'not while Pump.fun doesn’t list it');
+    assert.equal((await post('/api/launch/prepare', await coin({ pair: 'GME' }))).status, 400);
+    control(seed(PUMP, '576000000000'), seed(NVDA, '900000000')); skip += 20 * 60_000; // 9 shares
+    const list = (await get('/api/launch')).body.pairs, n = list.find((p) => p.id === 'NVDA');
+    assert.deepEqual(list.map((p) => [p.id, p.open]), [['PUMP', true], ['SPCX', false], ['NVDA', true], ['SPY', false], ['QQQ', false]]);
+    const cost = 9 * 0.03 / (1.073 - 0.03) * 200 * 1.01 / 59.7; assert.ok(n.dev.sol[29] >= cost && n.dev.sol[29] < cost * 1.05, `${n.dev.sol[29]} vs ${cost}`);
+    let p = await post('/api/launch/prepare', await coin({ pair: 'NVDA' }));
+    if (p.body.setup) assert.fail('PUMP’s table should be enough');
+    assert.equal(p.status, 200, JSON.stringify(p.body)); assert.ok(Buffer.from(p.body.tx, 'base64').length <= 1232);
+    const ixs = open(p.body.tx).instructions, make = ixs.find((i) => i.programId.equals(pump.PUMP_PROGRAM_ID)), has = (a) => ixs.some((i) => i.keys.some((k) => k.pubkey.toBase58() === a));
+    assert.ok(make.keys.some((k) => k.pubkey.toBase58() === NVDA), 'paired with the stock token'); assert.ok(!has(PUMP), 'and PUMP is nowhere in it');
+    const s = await post('/api/launch/submit', { id: p.body.id, tx: signLaunch(p.body.tx) }); assert.equal(s.body.status, 'live', JSON.stringify(s.body));
+    const { mint } = p.body, page = (await get(`/api/token/${mint}`)).body; assert.equal(launch.get(mint).quote, 'NVDA'); assert.equal(page.pair.symbol, 'NVDAx');
+    // Someone loses 0.5 of a share. In dollars that's 0.5 x 200 x 1.01.
+    const venue = pump.bondingCurvePda(new w3.PublicKey(mint)).toBase58(), who = w3.Keypair.generate().publicKey.toBase58(), at = Math.floor(Date.now() / 1000) * 1000 - 5000;
+    const raw = (owner, m, a, b, d) => [a, b].map((x) => ({ owner, mint: m, uiTokenAmount: { amount: String(Math.round(x * 10 ** d)), decimals: d, uiAmountString: String(x * (m === NVDA ? 1.01 : 1)) } }));
+    const deal = (sig, base, quote, t) => { const l = [raw(venue, mint, 1e9, 1e9 - base, 6), raw(who, mint, 1e8, 1e8 + base, 6), raw(venue, NVDA, 10, 10 + quote, 8)]; return { sig, tx: { blockTime: t / 1000, transaction: { message: { instructions: [] } }, meta: { err: null, preTokenBalances: l.map((x) => x[0]), postTokenBalances: l.map((x) => x[1]) } } }; };
+    chain.history.set(venue, [deal('n1', 1e6, 0.8, at), deal('n2', -1e6, -0.3, at + 1000)]); await treasury.index();
+    assert.deepEqual(treasury.tape(mint).map((t) => t.quote.toFixed(8)), ['0.80000000', '0.30000000'], 'raw tokens, not the multiplied amount');
+    const c = (await get(`/api/treasury/check/${who}`)).body; near(c.net * c.prices.pump, -101);
+    skip += 60_000; near((await get(`/api/token/${mint}`)).body.token.price, 0.3 / 1e6 * 202);
+    // Creator fees: 0.02 of a share waiting in the coin's vault, half of it theirs.
+    const sharing = pump.feeSharingConfigPda(new w3.PublicKey(mint)); await coinAccounts(new w3.PublicKey(mint), dev, 0);
+    const vault = spl.getAssociatedTokenAddressSync(new w3.PublicKey(NVDA), pump.creatorVaultPda(sharing), true, t22), d = Buffer.alloc(165);
+    spl.AccountLayout.encode({ mint: new w3.PublicKey(NVDA), owner: pump.creatorVaultPda(sharing), amount: 2_000_000n, delegateOption: 0, delegate: w3.PublicKey.default, state: 1, isNativeOption: 0, isNative: 0n, delegatedAmount: 0n, closeAuthorityOption: 0, closeAuthority: w3.PublicKey.default }, d); put(vault, d, T22);
+    skip += 60_000; const o = (await get(`/api/token/${mint}`)).body.owed; assert.equal(o.symbol, 'NVDAx'); assert.ok(Math.abs(o.pump - 0.01) < 1e-6 && Math.abs(o.usd - 2.02) < 0.01, JSON.stringify(o));
+    const r = (await post('/api/treasury/receive', { wallet: dev, mint })).body; assert.ok(Math.abs(r.pump - 0.01) < 1e-6, JSON.stringify(r)); assert.equal(r.symbol, 'NVDAx');
+    const send = spl.decodeTransferCheckedInstruction(w3.TransactionMessage.decompile(w3.VersionedTransaction.deserialize(Buffer.from(r.tx, 'base64')).message).instructions.at(-1), t22);
+    assert.equal(send.keys.mint.pubkey.toBase58(), NVDA); assert.equal(send.data.decimals, 8); assert.equal(Number(send.data.amount), Math.round(r.pump * 1e8));
+    // Stock tokens in the treasury count towards what it holds, not the pot, until they're swapped to SOL.
+    const before = (await get('/api/treasury')).body; chain.stock[NVDA] = 50_000_000; skip += 60_000; const after = (await get('/api/treasury')).body;
+    near(after.usd - before.usd, 101); assert.deepEqual(after.week.pot, before.week.pot); assert.equal(after.stocks[0].symbol, 'NVDAx');
+    const boss = w3.Keypair.fromSecretKey(Uint8Array.from([...TREASURER.privateKey.export({ format: 'der', type: 'pkcs8' }).subarray(-32), ...TREASURER.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32)]));
+    chain.swapTx = (a) => Buffer.from(new w3.VersionedTransaction(new w3.TransactionMessage({ payerKey: new w3.PublicKey(a), recentBlockhash: PUMP, instructions: [w3.SystemProgram.transfer({ fromPubkey: new w3.PublicKey(a), toPubkey: devKey.publicKey, lamports: 5 })] }).compileToV0Message()).serialize()).toString('base64');
+    assert.equal((await post('/api/treasury/swap', { wallet: dev, pair: 'NVDA' })).status, 400, 'only the treasury wallet');
+    chain.swapOut = 1.0e9; assert.match((await post('/api/treasury/swap', { wallet: WALLET, pair: 'NVDA' })).body.error, /more than 5% below/);
+    chain.swapOut = 1.68e9; const x = (await post('/api/treasury/swap', { wallet: WALLET, pair: 'NVDA' })).body; assert.ok(x.tx, JSON.stringify(x)); near(x.amount, 0.5);
+    const other = w3.VersionedTransaction.deserialize(Buffer.from(chain.swapTx(WALLET), 'base64')); other.message.recentBlockhash = NVDA; other.sign([boss]);
+    assert.equal((await post('/api/treasury/submit', { id: x.id, tx: Buffer.from(other.serialize()).toString('base64') })).status, 400, 'a different transaction is refused');
+    const t = w3.VersionedTransaction.deserialize(Buffer.from(x.tx, 'base64')); t.sign([boss]); assert.equal((await post('/api/treasury/submit', { id: x.id, tx: Buffer.from(t.serialize()).toString('base64') })).body.status, 'paid');
+  } finally { Date.now = now; chain.stock = {}; chain.swapOut = null; treasury._test.trades.length = old; }
+});

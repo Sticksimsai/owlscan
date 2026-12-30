@@ -78,7 +78,7 @@ route('/api/token/:address', async (req, res) => {
   treasury.watch();
   const [, pools] = await Promise.all([settle(market.fresh(address)), settle(src.pools(address))]);
   if (pools?.length) market.enrich(address, pools);
-  res.json({ token: market.get(address), pools: pools || [], profile: registry.profile(address), claims: registry.canWrite(), split: launch.enabled() ? await settle(launch.checkSplit(address)) : null, devPct: launch.get(address)?.devPct || null, liquidity: launch.TREASURY ? treasury.liquidity(address) : null, owed: await settle(treasury.creatorOwed(address)) });
+  res.json({ token: market.get(address), pools: pools || [], profile: registry.profile(address), claims: registry.canWrite(), split: launch.enabled() ? await settle(launch.checkSplit(address)) : null, devPct: launch.get(address)?.devPct || null, pair: (({ id, symbol, name, issuer, mint }) => ({ id, symbol, name, issuer, mint }))(launch.pairOf(address)), liquidity: launch.TREASURY ? treasury.liquidity(address) : null, owed: await settle(treasury.creatorOwed(address)) });
 });
 
 const STEP = { '1m': 60, '5m': 300, '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400 };
@@ -87,9 +87,9 @@ async function orChain(feed, mint, make, first) {
   let list = null, error = null;
   treasury.watch();
   // Our own reading of the chain is seconds behind a trade. The feeds are a minute or more.
-  if (first) { const mine = treasury.tape(mint), usd = mine.length ? (await settle(src.usdPrices()))?.pump : null; if (usd) return make(mine, usd); }
+  if (first) { const mine = treasury.tape(mint), usd = mine.length ? await settle(launch.pairPrice(launch.pairOf(mint).id)) : null; if (usd) return make(mine, usd); }
   try { list = await feed(); if (list.length) return list; } catch (e) { error = e; }
-  const own = treasury.tape(mint), usd = own.length ? (await settle(src.usdPrices()))?.pump : null;
+  const own = treasury.tape(mint), usd = own.length ? await settle(launch.pairPrice(launch.pairOf(mint).id)) : null;
   if (usd) return make(own, usd);
   if (error && error.upstream !== 404) throw error;
   return [];
@@ -165,7 +165,7 @@ const act = (fn) => async (req, res) => {
     res.status(e.status || 502).json({ error: e.status ? e.message : req.method === 'GET' ? 'We couldn’t reach the live data just now. Try again in a minute.' : 'The Solana network isn’t responding. Nothing was charged. Try again shortly.' });
   }
 };
-app.get('/api/launch', act(async () => ({ open: launch.enabled(), claims: registry.canWrite(), usd: launch.PRICE_USD, ...(await settle(launch.quote()) || { sol: null }), dev: await settle(launch.devQuote()) })));
+app.get('/api/launch', act(async () => ({ open: launch.enabled(), claims: registry.canWrite(), usd: launch.PRICE_USD, ...(await settle(launch.quote()) || { sol: null }), dev: await settle(launch.devQuote()), pairs: await settle(launch.pairList()) || [] })));
 app.post('/api/launch/image', limit('img', 30), express.raw({ type: () => true, limit: '2mb' }), act(async (req) => { const id = launch.saveImage(req.body); return { id, url: `/media/${id}` }; }));
 app.post('/api/launch/prepare', limit('prep', 60), express.json({ limit: '8kb' }), act((req) => launch.prepare(req.body || {}, launch.baseUrl(req))));
 app.post('/api/launch/submit', limit('send', 20), express.json({ limit: '8kb' }), act((req) => launch.submit(req.body || {})));
@@ -177,6 +177,7 @@ app.post('/api/treasury/liquidity', limit('pay', 200), express.json({ limit: '8k
 app.post('/api/treasury/receive', limit('pay', 200), express.json({ limit: '8kb' }), act((req) => treasury.prepareCreator(req.body || {})));
 app.get('/api/treasury/uncollected', act(() => treasury.uncollected()));
 app.post('/api/treasury/claim', limit('claim', 20), express.json({ limit: '8kb' }), act((req) => { const { wallet, mint } = req.body || {}; if (!ADDRESS.test(wallet || '') || !ADDRESS.test(mint || '')) throw Object.assign(new Error('Connect a wallet first.'), { status: 400 }); return treasury.prepareClaim({ wallet, mint }); }));
+app.post('/api/treasury/swap', limit('pay', 200), express.json({ limit: '8kb' }), act((req) => treasury.prepareSwap(req.body || {})));
 app.post('/api/treasury/submit', limit('pay', 200), express.json({ limit: '8kb' }), act((req) => treasury.submit(req.body || {})));
 const open = (type) => ({ headers: { 'Access-Control-Allow-Origin': '*', ...(type ? { 'Content-Type': type } : {}) }, maxAge: '365d', immutable: true, dotfiles: 'allow' });
 const file = (find, type) => (req, res) => { const p = find(req.params.id); return p ? res.sendFile(p, open(type), (e) => { if (e && !res.headersSent) res.status(404).end(); }) : res.status(404).end(); };

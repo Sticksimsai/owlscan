@@ -16,7 +16,8 @@ const GRAD = Array.from({ length: 12 }, (_, i) => make(i + 300, { launchpad: 'pu
 const XSS = make(999, { name: '<img src=x onerror=alert(1)>', symbol: '<b>XSS', website: 'javascript:alert(1)' });
 const SOLT = make(1000, { id: 'So11111111111111111111111111111111111111112', symbol: 'SOL', name: 'Wrapped SOL', usdPrice: 59.7, isVerified: true, liquidity: 5e8 });
 const PUMPT = make(1001, { id: 'pumpCmXqMfrsAkQ5r49WcJnRayYRqmXz6ae8H7H9Dfn', symbol: 'PUMP', name: 'Pump', usdPrice: 0.002, isVerified: true, liquidity: 5e8 });
-const ALL = [...LIST, ...FRESH, ...GRAD, XSS, SOLT, PUMPT];
+export const NVDA = 'Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh';
+const ALL = [...LIST, ...FRESH, ...GRAD, XSS, SOLT, PUMPT, make(1002, { id: NVDA, symbol: 'NVDAx', name: 'NVIDIA xStock', usdPrice: 200, decimals: 8, isVerified: true })];
 export const SIGNER = crypto.generateKeyPairSync('ed25519');
 const enc58 = (b) => { let n = BigInt(`0x${b.toString('hex')}`), o = ''; while (n) { o = B58[Number(n % 58n)] + o; n /= 58n; } for (const x of b) { if (x) break; o = `1${o}`; } return o; };
 export const DEV = enc58(SIGNER.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32));
@@ -26,7 +27,7 @@ export const WALLET = enc58(TREASURER.publicKey.export({ format: 'der', type: 's
 const LOCK = id(4001), POOL = id(4002);
 export const down = new Set();
 // Just enough chain to launch on: accounts by address, and a record of what was sent.
-export const chain = { swapLoss: 0, swapTx: () => '', treasury: null, sol: 42.7, pump: 1e6, history: new Map(), accounts: new Map(), sent: [], simError: null, status: { confirmationStatus: 'confirmed', err: null } };
+export const chain = { stock: {}, swapOut: null, swapLoss: 0, swapTx: () => '', treasury: null, sol: 42.7, pump: 1e6, history: new Map(), accounts: new Map(), sent: [], simError: null, status: { confirmationStatus: 'confirmed', err: null } };
 
 const rpc = ({ method, params }) => {
   const v = (value) => ({ value });
@@ -46,7 +47,7 @@ const rpc = ({ method, params }) => {
       if (ALL.some((t) => t.id === params[0])) return v({ owner: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', data: { parsed: { type: 'mint', info: { supply: '1000000000000000', decimals: 6, mintAuthority: null, freezeAuthority: null } } } });
       return v({ owner: '11111111111111111111111111111111', executable: false, data: ['', 'base64'] });
     case 'getBalance': return v(params[0] === chain.treasury ? chain.sol * 1e9 : 42.7e9);
-    case 'getTokenAccountsByOwner': if (params[1].mint) return v([{ account: { data: { parsed: { info: { tokenAmount: { uiAmount: chain.pump } } } } } }]);
+    case 'getTokenAccountsByOwner': if (params[1].mint && params[1].mint !== 'pumpCmXqMfrsAkQ5r49WcJnRayYRqmXz6ae8H7H9Dfn') { const n = chain.stock[params[1].mint]; return v(n ? [{ account: { data: { parsed: { info: { tokenAmount: { amount: String(n) } } } } } }] : []); } if (params[1].mint) return v([{ account: { data: { parsed: { info: { tokenAmount: { uiAmount: chain.pump } } } } } }]);
       return v(params[1].programId.startsWith('Tokenz') ? LIST.slice(0, 14).map((t, i) => ({ account: { data: { parsed: { info: { mint: t.id, tokenAmount: { uiAmount: 400 * (i + 1) / t.usdPrice / 10 } } } } } })) : [{ account: { data: { parsed: { info: { mint: id(5555), tokenAmount: { uiAmount: 1e6 } } } } } }]);
     case 'getSignaturesForAddress': if (params[1].commitment) return (chain.history.get(params[0]) || []).map((x) => ({ signature: x.sig, err: null })).reverse().filter((x, i, a) => !params[1].until || i < a.findIndex((y) => y.signature === params[1].until) || !a.some((y) => y.signature === params[1].until));
       return Array.from({ length: 25 }, (_, i) => ({ signature: i ? id(600 + i, 88) : SIGN, blockTime: Math.floor(Date.now() / 1000) - i * 300, err: i % 8 === 7 ? {} : null, slot: 486164721 - i * 700 }));
@@ -61,6 +62,7 @@ globalThis.fetch = (real => async (url, opt) => {
   if ([...down].some((d) => u.hostname.includes(d))) return new Response('{}', { status: 429 });
   let out;
   if (u.hostname.endsWith('jup.ag')) {
+    if (u.pathname.endsWith('/quote') && chain.swapOut) return new Response(JSON.stringify({ otherAmountThreshold: String(chain.swapOut) }));
     if (u.pathname.endsWith('/quote')) { const got = Math.floor(Number(u.searchParams.get('amount')) / 1e9 * (59.7 / 0.002) * 1e6 * (1 - chain.swapLoss)); out = { otherAmountThreshold: String(Math.floor(got * 0.99)), outAmount: String(got) }; return new Response(JSON.stringify(out)); }
     if (u.pathname.endsWith('/swap')) return new Response(JSON.stringify({ swapTransaction: chain.swapTx(JSON.parse(opt.body).userPublicKey) }));
     if (u.pathname.endsWith('/search')) { const q = u.searchParams.get('query'), s = q.split(','); out = ALL.filter((t) => s.includes(t.id) || t.symbol.toLowerCase().includes(q.toLowerCase())); }

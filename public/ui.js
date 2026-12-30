@@ -11,6 +11,8 @@ export async function api(url) {
   return j;
 }
 const none = '<span class="dim">–</span>';
+// An amount of a coin's pair token. A whole share is worth a lot, so small amounts need their decimals.
+export const units = (n, symbol = 'PUMP') => `${n > 0 && n < 100 && symbol !== 'PUMP' ? n.toLocaleString('en-US', { maximumSignificantDigits: 3 }) : compact(n)} ${symbol}`;
 export const compact = (n) => {
   if (n == null) return '–';
   const a = Math.abs(n);

@@ -1,5 +1,5 @@
 import { connect, post, why } from './connect.js';
-import { $, $$, api, esc, msg, skeleton, icon, usd, price, pct, ago, count, compact, star, flags, copyBtn, wallet, txLink, short, socials, when, table } from './ui.js';
+import { $, $$, api, esc, msg, skeleton, icon, usd, price, pct, ago, count, compact, units, star, flags, copyBtn, wallet, txLink, short, socials, when, table } from './ui.js';
 
 const FRAMES = ['1m', '5m', '15m', '1h', '4h', '1d'];
 const MARK = { ok: ['✓', 'up'], warn: ['!', 'warn'], bad: ['✕', 'down'] };
@@ -39,12 +39,12 @@ export async function token(el, ctx) {
     document.title = `${t.symbol}${t.mcap ? ` $${compact(t.mcap)}` : ''} | Slopless`;
     put('#strip', [['Holders', count(t.holders)], ['24h volume', usd(t.stats.h24.volume)], ['Liquidity', usd(t.liquidity)], ['Price', price(t.price)], ['Top holders', t.audit.top == null ? '–' : `${t.audit.top.toFixed(1)}%`], ['Dev holds', t.audit.devHolds == null ? '–' : `${t.audit.devHolds.toFixed(1)}%`], ['Age', ago(t.createdAt)]].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join(''));
     put('#about', `<div class="in2"><h2>${esc(t.name)}</h2>${pr?.description ? `<p>${esc(pr.description)}</p>` : ''}
-      <div class="row">${copyBtn(t.mint)} ${flags(t)} ${t.official ? '<span class="tag ok">The Slopless coin</span>' : ''} ${d.split?.locked && d.split.treasury === 5000 && d.split.payout === 5000 ? '<a class="tag ok" href="/docs#fees" title="Read from the chain. Half is for refunds, half is for the creator, then the pool">50/50 fees locked</a>' : ''} ${d.devPct ? `<span class="tag" title="Bought by the creator in the launch transaction">Dev bought ${esc(String(d.devPct))}% at launch</span>` : ''} ${t.launchpad ? `<span class="tag">${esc(t.launchpad)}</span>` : ''} ${d.liquidity?.started ? `<a class="tag ok" href="/docs#pool" title="Bought and added from this coin’s own fees, then locked for good">${d.liquidity.added ? `${compact(d.liquidity.added)} PUMP added to its pool` : 'Half its fees go to its pool'}</a>` : ''} ${d.liquidity?.creator.paid ? `<a class="tag" href="/docs#claim">${compact(d.liquidity.creator.paid)} PUMP paid to creator</a>` : ''}</div>
+      <div class="row">${copyBtn(t.mint)} ${flags(t)} ${t.official ? '<span class="tag ok">The Slopless coin</span>' : ''} ${d.split?.locked && d.split.treasury === 5000 && d.split.payout === 5000 ? '<a class="tag ok" href="/docs#fees" title="Read from the chain. Half is for refunds, half is for the creator, then the pool">50/50 fees locked</a>' : ''} ${d.devPct ? `<span class="tag" title="Bought by the creator in the launch transaction">Dev bought ${esc(String(d.devPct))}% at launch</span>` : ''} ${t.launchpad ? `<span class="tag">${esc(t.launchpad)}</span>` : ''} ${d.pair && d.pair.id !== 'PUMP' ? `<a class="tag" href="/docs#pair" title="${esc(d.pair.symbol)} by ${esc(d.pair.issuer)}">Paired with ${esc(d.pair.name)}</a>` : ''} ${d.liquidity?.started ? `<a class="tag ok" href="/docs#pool" title="Bought and added from this coin’s own fees, then locked for good">${d.liquidity.added ? `${units(d.liquidity.added, d.pair?.symbol)} added to its pool` : 'Half its fees go to its pool'}</a>` : ''} ${d.liquidity?.creator.paid ? `<a class="tag" href="/docs#claim">${units(d.liquidity.creator.paid, d.pair?.symbol)} paid to creator</a>` : ''}</div>
       <div class="row small"><span class="dim">Your coin?</span> <a class="lnk" href="/claim/${esc(mint)}">Edit its page</a></div></div>`);
     // What the creator can take right now. Everyone sees it, but only the launch wallet can receive it.
     const o = d.owed, box = $('#owed');
     if (box) box.hidden = !o;
-    if (o) put('#owed', `<div class="in2"><div class="owe"><span>Creator fees to receive</span><b>${compact(o.pump)} PUMP</b><small>${usd(o.usd)}${o.paid ? `, ${compact(o.paid)} PUMP received so far` : ''}</small></div><button class="btn main" data-claim ${o.confirming || o.pump < o.min ? 'disabled' : ''}>${o.confirming ? 'Confirming' : 'Receive fees'}</button><p class="small">For the wallet that launched this coin. ${d.liquidity?.started ? 'It graduated, so new fees go into its pool instead.' : 'Once it graduates, new fees go into its pool instead.'}</p><p class="small" id="claimed" role="status"></p></div>`);
+    if (o) put('#owed', `<div class="in2"><div class="owe"><span>Creator fees to receive</span><b>${units(o.pump, o.symbol)}</b><small>${usd(o.usd)}${o.paid ? `, ${units(o.paid, o.symbol)} received so far` : ''}</small></div><button class="btn main" data-claim ${o.confirming || o.pump < o.min ? 'disabled' : ''}>${o.confirming ? 'Confirming' : 'Receive fees'}</button><p class="small">For the wallet that launched this coin. ${d.liquidity?.started ? 'It graduated, so new fees go into its pool instead.' : 'Once it graduates, new fees go into its pool instead.'}</p><p class="small" id="claimed" role="status"></p></div>`);
     if (note && $('#claimed')) $('#claimed').innerHTML = note;
     put('#wins', [['m5', '5m'], ['h1', '1h'], ['h6', '6h'], ['h24', '24h']].map(([k, w]) => `<button data-win="${k}" aria-pressed="${k === st.win}"><span>${w}</span>${pct(t.stats[k].change)}</button>`).join(''));
     const s = t.stats[st.win];
@@ -139,12 +139,12 @@ export async function token(el, ctx) {
       for (let waits = 0; ;) {
         tell('Checking what you’re owed'); const p = await post('/api/treasury/receive', { wallet: w.address, mint });
         if (p.done) { if (waits && waits++ < 12) { tell('Fees collected. Waiting for Solana to settle'); await new Promise((r) => setTimeout(r, 5000)); continue; } tell('Nothing to receive yet.'); break; }
-        tell(p.collect ? 'Step 1 of 2: approve collecting the fees' : `Confirm in your wallet to receive <b>${compact(p.pump)} PUMP</b>`);
+        tell(p.collect ? 'Step 1 of 2: approve collecting the fees' : `Confirm in your wallet to receive <b>${units(p.pump, p.symbol)}</b>`);
         const r = await post('/api/treasury/submit', { id: p.id, tx: await w.signTx(p.tx) });
         if (r.status !== 'paid') { tell('<span class="warn">Still confirming. Check your wallet in a minute.</span>'); break; }
         if (p.collect) { waits = 1; continue; }
         if (d.owed) d.owed = { ...d.owed, pump: 0, usd: 0, paid: d.owed.paid + p.pump };
-        paint(); tell(`<span class="up">${compact(p.pump)} PUMP sent to your wallet.</span> ${txLink(r.tx)}`); break;
+        paint(); tell(`<span class="up">${units(p.pump, p.symbol)} sent to your wallet.</span> ${txLink(r.tx)}`); break;
       }
     } catch (e) { tell(`<span class="down">${esc(why(e, 'Nothing was sent.'))}</span>`); }
     claiming = false;
