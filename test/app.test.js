@@ -359,7 +359,8 @@ test('a trade shows up as soon as it is confirmed, once, and never counts toward
   treasury._test.trades.splice(0, 1e9, ...treasury._test.trades.filter((t) => t.wallet !== who)); treasury._test.fresh.clear(); chain.history.set(venue, had); if (old) chain.accounts.set(venue, old); else chain.accounts.delete(venue);
 });
 test('the main coin gets a page and counts losses, but never touches creator or pool money', async () => {
-  const { mint, wallet } = launch.OFFICIAL, launched = (await get('/api/treasury')).body.launches; launch.addOfficial();
+  const mint = w3.Keypair.generate().publicKey.toBase58(), wallet = w3.Keypair.generate().publicKey.toBase58(), launched = (await get('/api/treasury')).body.launches;
+  launch.addOfficial({ mint, wallet, name: 'Slopless', symbol: 'SLOPLESS', uri: '', tx: null, at: Date.now() - 1000, status: 'live', feeSol: 0, feeUsd: 0, official: true, profile: { logo: 'https://owl.test/icon.png' } });
   try {
     const page = (await get(`/api/token/${mint}`)).body; assert.equal(page.token.symbol, 'SLOPLESS'); assert.equal(page.token.official, true); assert.equal(page.owed, null, 'nothing to receive');
     assert.equal((await get('/api/coins')).body.official.mint, mint); assert.equal((await get('/api/treasury')).body.launches, launched, 'it never paid the $100');
@@ -367,7 +368,9 @@ test('the main coin gets a page and counts losses, but never touches creator or 
     const venue = pump.bondingCurvePda(new w3.PublicKey(mint)).toBase58(), who = w3.Keypair.generate().publicKey.toBase58(), at = Math.floor(Date.now() / 1000) * 1000, old = treasury._test.trades.length;
     chain.history.set(venue, [{ sig: 'm1', tx: swap(venue, who, mint, 1e6, 30000, at) }, { sig: 'm2', tx: swap(venue, who, mint, -1e6, -10000, at) }]);
     await treasury.index(); assert.equal((await get(`/api/treasury/check/${who}`)).body.net, -20000); treasury._test.trades.length = old; chain.history.delete(venue);
-  } finally { launch.dropOfficial(); }
+    launch.dropOfficial(mint); treasury._test.trades.push({ key: 'old', mint, wallet: who, side: 'buy', base: 1, quote: 9, at }, { key: 'old2', mint, wallet: who, side: 'sell', base: 1, quote: 1, at });
+    assert.equal((await get(`/api/treasury/check/${who}`)).body.net, null, 'a coin that was taken off no longer counts'); treasury._test.trades.length = old;
+  } finally { launch.dropOfficial(mint); }
 });
 test('a week closes once, refunds are signed by the treasury wallet and never sent twice', async () => {
   const from = weekStart(Date.now()), coinRec = launch.live()[0], venue = pump.bondingCurvePda(new w3.PublicKey(coinRec.mint)).toBase58();
@@ -541,7 +544,7 @@ test('launch addresses end in sLop and sign like any Solana key', async () => {
     const sig = key.sign(msg); assert.ok(crypto.verify(null, msg, pub, sig)); assert.ok(!sig.equals(key.sign(msg)), 'a new nonce every time');
   }
 });
-test('a cleared coin leaves every page but its trades still count', async () => {
+test('a cleared coin leaves every page', async () => {
   const reg = await import('../lib/registry.js'), r = launch.live().find((x) => !x.official), before = (await get('/api/treasury')).body.launches;
   reg.conceal(r.mint);
   assert.ok(!(await get('/api/coins')).body.rows.some((t) => t.mint === r.mint)); assert.equal((await get(`/api/token/${r.mint}`)).status, 404);
@@ -553,7 +556,6 @@ test('the new domain takes over only once it really serves this site', async () 
     reply({ ok: true }); assert.equal(await s.check(), false, 'someone else’s page doesn’t count'); assert.equal(s.site(), 'https://owl.test'); assert.equal(s.forward('pumpscreener.app', '/docs'), null);
     reply({ ok: true, site: 'slopless' }); assert.equal(await s.check(), true); assert.equal(s.site(), s.HOME);
     assert.equal(s.forward('pumpscreener.app', '/token/x?a=1'), `${s.HOME}/token/x?a=1`); assert.equal(s.forward('pumpscreener.app', '//evil.com'), `${s.HOME}/`); assert.equal(s.forward('tryslopless.fun', '/'), null); assert.equal(s.forward('localhost', '/'), null);
-    assert.equal(launch.OFFICIAL.profile.website, `${s.HOME}/`);
     globalThis.fetch = async () => { throw new Error('down'); }; await s.check(); assert.equal(s.moved(), true, 'one miss is forgiven'); for (let i = 0; i < 5; i++) await s.check(); assert.equal(s.site(), 'https://owl.test');
   } finally { globalThis.fetch = real; }
 });
