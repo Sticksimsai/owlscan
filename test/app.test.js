@@ -673,6 +673,7 @@ test('apps are published by the launch wallet only, and run in a locked box', as
   const b = await box('iframe'); assert.equal(b.status, 200); assert.match(b.text, /window\.slopless/); assert.match(b.text, /v1/);
   for (const rule of ['sandbox allow-scripts', "connect-src 'none'", "form-action 'none'", "frame-ancestors 'self'", "default-src 'none'"]) assert.ok(b.csp.includes(rule), rule); assert.ok(!/allow-same-origin|allow-top-navigation|allow-popups|allow-forms/.test(b.csp));
   for (const d of ['document', undefined]) { const o = await box(d); assert.equal(o.status, 302); assert.equal(o.to, `/app/${mint}`, 'never opens as a page of its own'); }
+  const { PREVIEW, wrap } = await import('../lib/apps.js'); for (const p of [PREVIEW, wrap('<p>x').replace(/<p>x$/, '')]) assert.match(p, /<script>\(\(\)=>\{[\s\S]*\}\)\(\)<\/script>$/, 'leaves no names behind for an app to clash with');
   assert.equal((await ask({ html: page })).status, 400, 'already live'); for (let i = 2; i < 9; i++) assert.equal((await publish(page.replace('v1', `v${i}`))).status, 200); assert.ok(files().length <= 5, `${files().length} versions kept`); assert.match((await box('iframe')).text, /v8/);
   const share = (await get(`/app/${mint}`)).body; assert.match(share, /Night Owl by \$/);
   const off = await ask({}); assert.equal((await post('/api/build/submit', { nonce: off.body.nonce, signature: sig(off.body.message) })).status, 200); assert.equal((await get(`/api/build/${mint}`)).body.live, null); assert.equal((await box('iframe')).status, 404);
