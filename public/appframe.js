@@ -1,0 +1,45 @@
+// The page around an app. The app itself runs in a locked box (lib/apps.js) and can only ask the
+// questions answered here. It never sees the wallet, only yes or no and a balance.
+import { $, api, esc, icon, usd, pct, msg, short } from './ui.js';
+import { connect, why } from './connect.js';
+
+const facts = (t) => ({ address: t.mint, symbol: t.symbol, name: t.name, price: t.price, marketCap: t.mcap, holders: t.holders, change24h: t.stats?.h24.change ?? null });
+const SAMPLE = { address: 'sample', symbol: 'YOURCOIN', name: 'Your coin', price: 0.0000042, marketCap: 4200, holders: 128, change24h: 12.5 };
+// Answers an app's questions until `stop` is called. With no coin yet, it gives sample answers so a draft still works.
+export function host(frame, { mint, onError, onReady }) {
+  let who = null, asking = null;
+  const key = (k) => `slopless:app:${mint || 'draft'}:${String(k).slice(0, 60)}`;
+  const does = {
+    coin: async () => (mint ? facts((await api(`/api/token/${mint}`)).token) : SAMPLE),
+    async holder(min) {
+      const need = Number(min) >= 0 ? Number(min) : 0;
+      if (!mint) return { holds: true, amount: Math.max(need, 1000), wallet: 'samp…le', sample: true };
+      who ||= await (asking ||= connect().finally(() => { asking = null; }));
+      const h = await api(`/v1/holders/${mint}/${who.address}?min=${need}`);
+      return { holds: h.holds, amount: h.amount, wallet: short(who.address) };
+    },
+    async save(a) { const v = JSON.stringify(a?.[1] ?? null); if (v.length > 20_000) throw new Error('That’s too big to save.'); localStorage.setItem(key(a?.[0]), v); return true; },
+    async load(k) { try { return JSON.parse(localStorage.getItem(key(k))); } catch { return null; } },
+  };
+  const hear = async (e) => {
+    if (e.source !== frame.contentWindow || !e.data || typeof e.data.slopless !== 'string') return;
+    const { slopless: k, i, a } = e.data, say = (m) => frame.contentWindow?.postMessage({ slopless: 1, i, ...m }, '*');
+    if (k === 'ready') return onReady?.();
+    if (k === 'error') return onError?.(String(a).slice(0, 400));
+    if (!Object.hasOwn(does, k)) return;
+    try { say({ value: await does[k](a) }); } catch (err) { say({ error: k === 'holder' ? why(err, '') : err.message }); }
+  };
+  addEventListener('message', hear);
+  return () => removeEventListener('message', hear);
+}
+export const box = (src, title) => { const f = document.createElement('iframe'); f.setAttribute('sandbox', 'allow-scripts allow-pointer-lock'); f.title = title; f.src = src; return f; };
+
+export async function appPage(el, ctx) {
+  const mint = ctx.arg, [{ token: t }, b] = await Promise.all([api(`/api/token/${mint}`), api(`/api/build/${mint}`)]);
+  if (!ctx.live()) return;
+  if (!b.live) { el.innerHTML = msg('No app here', `${t.symbol} hasn’t published an app, or it was taken down.`); return; }
+  document.body.classList.add('wide'); ctx.onLeave(() => document.body.classList.remove('wide'));
+  document.title = `${b.live.title} | ${t.symbol} | Slopless`;
+  el.innerHTML = `<div class="appwrap"><header>${icon(t, 'sm')}<b>${esc(b.live.title)}</b><span class="dim">by the creator of <a class="lnk" href="/token/${esc(mint)}">${esc(t.symbol)}</a></span><span class="cap3">${usd(t.mcap)} ${pct(t.stats.h24.change)}</span><a class="btn" href="/token/${esc(mint)}">Coin page</a></header><div class="stage"></div><p class="dim small">Made by the coin’s creator, not Slopless, and we haven’t checked it. It can’t see your wallet or send what you type anywhere. Never type a recovery phrase.</p></div>`;
+  const f = box(`/box/${mint}`, b.live.title); ctx.onLeave(host(f, { mint })); $('.stage', el).append(f);
+}

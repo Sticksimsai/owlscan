@@ -658,3 +658,32 @@ test('build pages: only the launch wallet can post, a repo has to be proven, and
   assert.equal((await send({ kind: 'remove', id: v.updates[0].id })).status, 200); assert.equal((await page()).updates.length, 0);
   for (let i = 0; i < 10; i++) assert.equal((await send({ kind: 'update', title: `U${i}` })).status, 200); assert.match((await ask({ kind: 'update', title: 'more' })).body.error, /a day/);
 });
+
+/* ---------- Studio ---------- */
+test('apps are published by the launch wallet only, and run in a locked box', async () => {
+  const mint = launch.live().find((r) => r.build).mint, sig = (m) => crypto.sign(null, Buffer.from(m), crypto.createPrivateKey({ key: Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), Buffer.from(devKey.secretKey.slice(0, 32))]), format: 'der', type: 'pkcs8' })).toString('base64');
+  const ask = (b, wallet = dev) => post('/api/build/prepare', { kind: 'app', mint, wallet, title: 'Night Owl', ...b }), publish = async (html) => { const p = await ask({ html }); assert.equal(p.status, 200, JSON.stringify(p.body)); return post('/api/build/submit', { nonce: p.body.nonce, signature: sig(p.body.message) }); };
+  const page = '<!doctype html><html><head><title>x</title></head><body>v1</body></html>';
+  const http = await import('node:http'), box = (dest) => new Promise((ok) => http.get({ port: server.address().port, path: `/box/${mint}`, headers: dest ? { 'sec-fetch-dest': dest } : {} }, (r) => { let t = ''; r.on('data', (d) => { t += d; }); r.on('end', () => ok({ status: r.statusCode, csp: r.headers['content-security-policy'], to: r.headers.location, text: t })); }));
+  assert.equal((await ask({ html: page }, DEV)).status, 403); assert.equal((await ask({ html: 'hello' })).status, 400); assert.equal((await ask({ html: `<p>${'x'.repeat(600_001)}` })).status, 400);
+  assert.match((await ask({ html: '<input placeholder="Enter your seed phrase">' })).body.error, /recovery phrases/); assert.equal((await ask({ html: page, title: ' ' })).status, 400);
+  const files = () => fs.existsSync(path.join(process.env.DATA_DIR, 'apps')) ? fs.readdirSync(path.join(process.env.DATA_DIR, 'apps')) : [];
+  const early = await ask({ html: page }); assert.match(early.body.message, new RegExp(crypto.createHash('sha256').update(page).digest('hex')), 'the wallet signs the exact app'); assert.equal(files().length, 0, 'nothing on disk before a signature');
+  assert.equal((await publish(page)).status, 200); assert.equal((await get(`/api/build/${mint}`)).body.live.title, 'Night Owl'); assert.equal((await get('/api/apps')).body[0].mint, mint);
+  const b = await box('iframe'); assert.equal(b.status, 200); assert.match(b.text, /window\.slopless/); assert.match(b.text, /v1/);
+  for (const rule of ['sandbox allow-scripts', "connect-src 'none'", "form-action 'none'", "frame-ancestors 'self'", "default-src 'none'"]) assert.ok(b.csp.includes(rule), rule); assert.ok(!/allow-same-origin|allow-top-navigation|allow-popups|allow-forms/.test(b.csp));
+  for (const d of ['document', undefined]) { const o = await box(d); assert.equal(o.status, 302); assert.equal(o.to, `/app/${mint}`, 'never opens as a page of its own'); }
+  assert.equal((await ask({ html: page })).status, 400, 'already live'); for (let i = 2; i < 9; i++) assert.equal((await publish(page.replace('v1', `v${i}`))).status, 200); assert.ok(files().length <= 5, `${files().length} versions kept`); assert.match((await box('iframe')).text, /v8/);
+  const share = (await get(`/app/${mint}`)).body; assert.match(share, /Night Owl by \$/);
+  const off = await ask({}); assert.equal((await post('/api/build/submit', { nonce: off.body.nonce, signature: sig(off.body.message) })).status, 200); assert.equal((await get(`/api/build/${mint}`)).body.live, null); assert.equal((await box('iframe')).status, 404);
+});
+test('Studio reads what a model writes, and picks current models', async () => {
+  const src_ = fs.readFileSync(new URL('../public/studio.js', import.meta.url), 'utf8').replace(/^import .*$/gm, ''), { apply, picks } = await import(`data:text/javascript;base64,${Buffer.from(src_).toString('base64')}`), F = '```';
+  const full = apply('', `Here it is.\n${F}html\n<!doctype html><p>hi</p>\n${F}\n`); assert.equal(full.html, '<!doctype html><p>hi</p>'); assert.equal(full.talk, 'Here it is.');
+  const E = (a, b) => `<<<<<<< SEARCH\n${a}\n=======\n${b}\n>>>>>>> REPLACE`, now = '<main>\n  <p>one</p>\n    <b>two</b>\n</main>';
+  const e = apply(now, `Changed both.\n${F}\n${E('  <p>one</p>', '  <p>1 $& $1</p>')}\n${E('<b>two</b>', '')}\n${F}`); assert.equal(e.html, '<main>\n  <p>1 $& $1</p>\n    \n</main>'); assert.equal(e.talk, 'Changed both.');
+  assert.equal(apply(now, E('<p>one</p>\n<b>two</b>', '<i>3</i>')).html, '<main>\n<i>3</i>\n</main>', 'copes with different spacing');
+  assert.equal(apply(now, E('nope', 'x')).error, 'miss'); assert.equal(apply(now, 'Sorry.').error, 'none');
+  const m = (id, created, o = {}) => ({ id, name: id, created, context_length: 200000, pricing: { prompt: '0.000003', completion: '0.000015' }, ...o }), p = picks([m('anthropic/claude-sonnet-4', 1), m('anthropic/claude-sonnet-9', 9), m('anthropic/claude-sonnet-9:beta', 10), m('openai/gpt-7-mini', 9), m('openai/gpt-6', 5), m('x/tiny', 9, { context_length: 4000 }), m('z/a:free', 3)]);
+  assert.deepEqual(p.top.map((x) => x.id), ['anthropic/claude-sonnet-9', 'openai/gpt-6']); assert.deepEqual(p.free.map((x) => x.id), ['z/a:free']); assert.ok(!p.all.some((x) => x.id === 'x/tiny'));
+});

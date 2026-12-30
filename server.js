@@ -11,6 +11,7 @@ import * as registry from './lib/registry.js';
 import * as launch from './lib/launch.js';
 import * as treasury from './lib/treasury.js';
 import * as build from './lib/build.js';
+import * as apps from './lib/apps.js';
 import * as tape from './lib/tape.js';
 import * as vanity from './lib/vanity.js';
 import * as site from './lib/site.js';
@@ -24,7 +25,7 @@ app.set('trust proxy', 1);
 app.use(compression());
 app.use((req, res, next) => {
   res.set({
-    'Content-Security-Policy': "default-src 'self'; img-src 'self' https: data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+    'Content-Security-Policy': "default-src 'self'; connect-src 'self' https://openrouter.ai; img-src 'self' https: data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
     'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin',
   });
   next();
@@ -170,8 +171,15 @@ app.get('/api/launch', act(async () => ({ open: launch.enabled(), claims: regist
 app.post('/api/launch/image', limit('img', 30), express.raw({ type: () => true, limit: '2mb' }), act(async (req) => { const id = launch.saveImage(req.body); return { id, url: `/media/${id}` }; }));
 app.post('/api/launch/prepare', limit('prep', 60), express.json({ limit: '8kb' }), act((req) => launch.prepare(req.body || {}, launch.baseUrl(req))));
 app.post('/api/launch/submit', limit('send', 20), express.json({ limit: '8kb' }), act((req) => launch.submit(req.body || {})));
+// Apps only ever load inside our own page around them. Opened directly, you're sent to that page.
+const boxed = (res, html) => res.set({ 'Content-Security-Policy': apps.BOX, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }).type('html').send(html);
+const framed = (to) => (req, res, next) => { const d = req.get('sec-fetch-dest'); return d === 'iframe' ? next() : res.redirect(302, to(req)); };
+app.get('/box/preview', framed(() => '/studio'), (req, res) => boxed(res, apps.PREVIEW));
+app.get('/box/:address', ours, framed((req) => `/app/${req.params.address}`), (req, res) => { const html = build.appPage(req.params.address); return html ? boxed(res, html) : res.status(404).type('text').send('This app was taken down.'); });
+app.get('/api/builds/:address', (req, res) => res.json(market.byDev(req.params.address).filter((t) => t.build).map((t) => ({ mint: t.mint, symbol: t.symbol, name: t.name, icon: t.icon }))));
+app.get('/api/apps', act(async () => build.allApps().filter((a) => market.listed(a.mint)).map((a) => { const t = market.get(a.mint); return { mint: a.mint, title: a.title, at: a.at, symbol: t.symbol, icon: t.icon, mcap: t.mcap }; })));
 app.get('/api/build/:address', ours, act((req) => build.view(req.params.address)));
-app.post('/api/build/prepare', limit('build', 60), express.json({ limit: '8kb' }), act((req) => build.prepare(req.body || {})));
+app.post('/api/build/prepare', limit('build', 60), express.json({ limit: '1mb' }), act((req) => build.prepare(req.body || {})));
 app.post('/api/build/submit', limit('build', 60), express.json({ limit: '8kb' }), act((req) => build.submit(req.body || {})));
 app.get('/api/launch/:address', (req, res) => { const r = launch.get(req.params.address); return r ? res.json({ mint: r.mint, status: r.status, tx: r.tx }) : res.status(404).json({ error: 'Not found' }); });
 app.get('/api/treasury', act(() => { treasury.watch(); return treasury.overview(); }));

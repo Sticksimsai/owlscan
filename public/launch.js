@@ -176,7 +176,7 @@ for (const k of SOCIAL) { const l = d[k] ? readLink(k, d[k]) : null, e = $(`#s-$
   }
   function done(mint, d, build) {
     const text = `$${d.symbol.replace(/^\$/, '').toUpperCase()} is live`;
-    el.innerHTML = `<div class="done"><img src="${esc(art.logo.url)}" alt="" width="96" height="96"><h1>${esc(text)}</h1><p class="dim">Its page is up with your picture, banner and links.</p><div class="row"><a class="btn light" href="/token/${esc(mint)}">Open its page</a>${build ? `<a class="btn" href="/build/${esc(mint)}">Set up your project</a>` : ''}<a class="btn" href="https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(`${location.origin}/token/${mint}`)}" target="_blank" rel="noopener">Share on X</a><button class="btn" data-copy="${esc(mint)}">Copy address</button></div></div>`;
+    el.innerHTML = `<div class="done"><img src="${esc(art.logo.url)}" alt="" width="96" height="96"><h1>${esc(text)}</h1><p class="dim">Its page is up with your picture, banner and links.</p><div class="row"><a class="btn light" href="/token/${esc(mint)}">Open its page</a>${build ? `<a class="btn" href="/build/${esc(mint)}">Set up your project</a><a class="btn" href="/studio?coin=${esc(mint)}">Publish your app</a>` : ''}<a class="btn" href="https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(`${location.origin}/token/${mint}`)}" target="_blank" rel="noopener">Share on X</a><button class="btn" data-copy="${esc(mint)}">Copy address</button></div></div>`;
     scrollTo(0, 0);
   }
   const price = async () => { try { cost = await api('/api/launch'); } catch { /* keep last */ } if (ctx.live() && !busy && $('#need')) paint(); };
