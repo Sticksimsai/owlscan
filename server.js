@@ -55,6 +55,7 @@ const route = (url, fn) => app.get(url, async (req, res) => {
 app.param('address', (req, res, next, v) => (ADDRESS.test(v) ? next() : res.status(400).json({ error: 'That isn’t a valid Solana address.' })));
 
 route('/api/coins', async (req, res) => { await market.touch(); res.json(market.list(req.query)); });
+route('/api/pulse', async (req, res) => { treasury.watch(); await market.touch(); res.json(market.pulse()); });
 route('/api/tokens', async (req, res) => {
   await market.touch();
   res.json(String(req.query.mints || '').split(',').slice(0, 100).map(market.get).filter(Boolean));

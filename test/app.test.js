@@ -30,7 +30,7 @@ test('only coins launched here are listed, searchable or given a page', async ()
   assert.deepEqual((await get(`/api/search?q=${other.symbol}`)).body.results, []);
   assert.match((await get(`/api/search?q=${other.id}`)).body.note, /wasn’t launched/);
   assert.equal((await get(`/api/tokens?mints=${other.id},${MINT}`)).body.length, 1);
-  for (const gone of ['/api/screener', '/api/pulse']) assert.equal((await get(gone)).status, 404);
+  for (const gone of ['/api/screener']) assert.equal((await get(gone)).status, 404);
   assert.ok(Array.isArray((await get('/api/coins?sort=constructor&window=x')).body.rows));
 });
 test('token profile, holders, candles and trades', async () => {
@@ -677,6 +677,18 @@ test('apps are published by the launch wallet only, and run in a locked box', as
   assert.equal((await ask({ html: page })).status, 400, 'already live'); for (let i = 2; i < 9; i++) assert.equal((await publish(page.replace('v1', `v${i}`))).status, 200); assert.ok(files().length <= 5, `${files().length} versions kept`); assert.match((await box('iframe')).text, /v8/);
   const share = (await get(`/app/${mint}`)).body; assert.match(share, /Night Owl by \$/);
   const off = await ask({}); assert.equal((await post('/api/build/submit', { nonce: off.body.nonce, signature: sig(off.body.message) })).status, 200); assert.equal((await get(`/api/build/${mint}`)).body.live, null); assert.equal((await box('iframe')).status, 404);
+});
+test('Pulse puts every coin in the right stage, from its own curve', async () => {
+  const { listed } = await import('../lib/market.js'), [a, b, c] = launch.live().filter((r) => r.quote !== 'SOL' && listed(r.mint)).slice(0, 3), at = (r) => pump.bondingCurvePda(new w3.PublicKey(r.mint)).toBase58(), old = [a, b, c].map((r) => chain.accounts.get(at(r)));
+  const put = (r, sold, done = 0) => { const d = Buffer.alloc(200); d.writeBigUInt64LE(5n, 8); d.writeBigUInt64LE(BigInt(Math.round(793.1e12 * (1 - sold))), 24); d[48] = done; chain.accounts.set(at(r), { data: [d.toString('base64'), 'base64'], owner: PUMP, lamports: 1, executable: false }); };
+  try {
+    put(a, 0.2); put(b, 0.8); put(c, 1, 1); await treasury.pulse(); await new Promise((r) => setTimeout(r, 1100));
+    const { cols, total } = (await get('/api/pulse')).body, has = (k, r) => cols[k].find((t) => t.mint === r.mint);
+    assert.equal(Math.round(has('fresh', a).curve), 20); assert.equal(Math.round(has('stretch', b).curve), 80); assert.equal(has('graduated', c).curve, 100);
+    assert.equal(total, (await get('/api/coins')).body.totals.coins, 'every coin once, and only coins launched here');
+    assert.ok((await get('/api/coins?show=graduated')).body.rows.some((t) => t.mint === c.mint));
+    assert.ok((await (await fetch(`http://127.0.0.1:${server.address().port}/pulse`)).text()).includes('Pulse | Slopless'));
+  } finally { [a, b, c].forEach((r, i) => (old[i] ? chain.accounts.set(at(r), old[i]) : chain.accounts.delete(at(r)))); await treasury.pulse(); }
 });
 test('Studio reads what a model writes, and picks current models', async () => {
   const src_ = fs.readFileSync(new URL('../public/studio.js', import.meta.url), 'utf8').replace(/^import .*$/gm, ''), { apply, picks } = await import(`data:text/javascript;base64,${Buffer.from(src_).toString('base64')}`), F = '```';
