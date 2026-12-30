@@ -684,6 +684,24 @@ test('Trashy can be played by anyone, in the same locked box as every other app'
   assert.equal((await box('document')).to, '/play/trashy'); assert.equal((await box('iframe', '/box/play/constructor')).status, 404); assert.match((await get('/play/trashy')).body, /Play Trashy/);
   const { check } = await import('../lib/apps.js'); assert.ok(check(fs.readFileSync(new URL('../games/trashy.html', import.meta.url), 'utf8')), 'can be published to a coin as it is');
 });
+test('a coin of ours has its page and game before it launches, then goes live by itself', async () => {
+  const mint = w3.Keypair.generate().publicKey.toBase58(), curve = pump.bondingCurvePda(new w3.PublicKey(mint)).toBase58(), rec = { mint, wallet: null, name: 'Trashy', symbol: 'TRASHY', quote: 'PUMP', game: 'trashy', uri: '', tx: null, issuedAt: new Date().toISOString(), profile: { logo: 'https://owl.test/t.png' } };
+  const lists = async () => [(await get('/api/coins')).body.rows, Object.values((await get('/api/pulse')).body.cols).flat(), (await get('/api/search?q=trashy')).body.results].map((l) => l.some((t) => t.mint === mint));
+  launch.addHouse(rec);
+  try {
+    await launch.checkHouse(0); let page = (await get(`/api/token/${mint}`)).body; assert.equal(page.token.soon, true); assert.equal(page.app.title, 'Trashy'); assert.equal(page.owed, null); assert.deepEqual(await lists(), [false, false, false], 'not in any list yet');
+    assert.equal((await get(`/api/build/${mint}`)).body.live.game, 'trashy'); assert.equal((await get('/api/play/trashy')).body.mint, null); assert.equal((await get(`/v1/holders/${mint}/${DEV}`)).status, 404);
+    const data = Buffer.alloc(300); crypto.createHash('sha256').update('account:BondingCurve').digest().copy(data, 0, 0, 8); data.writeBigUInt64LE(1073000000000000n, 8); data.writeBigUInt64LE(700000000000000n, 24); new w3.PublicKey(PUMP).toBuffer().copy(data, 83);
+    chain.accounts.set(curve, { data: [data.toString('base64'), 'base64'], owner: '6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P', lamports: 1e7, executable: false });
+    await launch.checkHouse(0); await new Promise((r) => setTimeout(r, 1100)); page = (await get(`/api/token/${mint}`)).body; assert.equal(page.token.soon, false); assert.equal(page.token.pair, 'PUMP'); assert.ok(page.token.createdAt > 0); assert.deepEqual(await lists(), [true, true, true]); assert.equal((await get('/api/play/trashy')).body.mint, mint);
+    launch.addHouse(rec); assert.equal(launch.isSoon(mint), false, 'remembered after a restart');
+    // it paid no $100 and fills no treasury, so it can't draw on it either
+    const who = w3.Keypair.generate().publicKey.toBase58(), n = treasury._test.trades.length, at = Date.now() - 1000; treasury._test.trades.push({ key: 'h1', mint, wallet: who, side: 'buy', base: 1, quote: 9e6, at }, { key: 'h2', mint, wallet: who, side: 'sell', base: 1, quote: 1, at });
+    assert.equal((await get(`/api/treasury/check/${who}`)).body.net, null); treasury._test.trades.length = n;
+    for (const p of ['receive', 'claim']) assert.equal((await post(`/api/treasury/${p}`, { wallet: who, mint })).status, 400, p);
+    assert.equal((await post('/v1/profiles/prepare', { mint, wallet: who, profile: {} })).status, 403); assert.equal((await post('/api/build/prepare', { kind: 'app', mint, wallet: who, title: 'x', html: '<p>x' })).status, 400);
+  } finally { launch.dropOfficial(mint); chain.accounts.delete(curve); fs.rmSync(path.join(process.env.DATA_DIR, 'house.json'), { force: true }); }
+});
 test('Pulse puts every coin in the right stage, from its own curve', async () => {
   const { listed } = await import('../lib/market.js'), [a, b, c] = launch.live().filter((r) => r.quote !== 'SOL' && listed(r.mint)).slice(0, 3), at = (r) => pump.bondingCurvePda(new w3.PublicKey(r.mint)).toBase58(), old = [a, b, c].map((r) => chain.accounts.get(at(r)));
   const put = (r, sold, done = 0) => { const d = Buffer.alloc(200); d.writeBigUInt64LE(5n, 8); d.writeBigUInt64LE(BigInt(Math.round(793.1e12 * (1 - sold))), 24); d[48] = done; chain.accounts.set(at(r), { data: [d.toString('base64'), 'base64'], owner: PUMP, lamports: 1, executable: false }); };

@@ -1,4 +1,5 @@
 import { buildTab } from './build.js';
+import { playBox } from './appframe.js';
 import { connect, post, why } from './connect.js';
 import { $, $$, api, esc, msg, skeleton, icon, usd, price, pct, ago, count, compact, units, star, flags, copyBtn, wallet, txLink, short, socials, when, table } from './ui.js';
 
@@ -21,7 +22,8 @@ export async function token(el, ctx) {
     <section class="box term"><div class="cells" id="strip"></div>
       <header class="tools"><span class="ft" id="ft"></span>${seg('Candle size', 'frame', FRAMES.map((f) => [f, f]), st.frame)}${seg('Chart type', 'type', [['candles', 'Candles'], ['area', 'Area'], ['line', 'Line']], st.type)}${seg('Show', 'unit', [['mcap', 'Market cap'], ['price', 'Price']], st.unit)}<button class="btn wide" data-full aria-pressed="false">Full screen</button></header>
       <div id="chart"><div class="ohlc" id="ohlc" aria-hidden="true"></div><div id="plot"></div><div class="mark" aria-hidden="true"><img src="/logo.svg" alt="" width="20" height="20">Slopless</div></div></section>
-    <section class="box"><header><div class="tabs" role="tablist">${[...(d.build ? [['build', 'Build']] : []), ['holders', 'Holders'], ['trades', 'Trades'], ['pools', 'Pools']].map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${k === st.tab}">${l}</button>`).join('')}</div></header><div id="tab"></div></section></div>
+    ${d.app ? '<section class="box playbox" id="playbox"></section>' : ''}
+    <section class="box" id="tabs"><header><div class="tabs" role="tablist">${[...(d.build ? [['build', 'Build']] : []), ['holders', 'Holders'], ['trades', 'Trades'], ['pools', 'Pools']].map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${k === st.tab}">${l}</button>`).join('')}</div></header><div id="tab"></div></section></div>
     <aside><section class="box about" id="about"></section><section class="box owed" id="owed" hidden></section>
     <a class="btn go trade" href="https://jup.ag/swap/SOL-${esc(mint)}" target="_blank" rel="noopener" title="Opens jup.ag">Trade ${esc(t.symbol)}</a>
     <section class="box"><div class="wins" id="wins" role="group" aria-label="Time window"></div><div id="flow"></div><dl id="act"></dl></section>
@@ -32,16 +34,16 @@ export async function token(el, ctx) {
   // Only touches the page when something changed, so links stay clickable while prices move.
   const put = (sel, html) => { const e = $(sel); if (e && e._h !== html) { e._h = html; e.innerHTML = html; } };
   function paint() {
-    const pr = d.profile, day = t.stats.h24.change, cap = t.mcap == null ? 'New' : usd(t.mcap), chip = day == null ? '' : `<span class="chip ${day > 0 ? 'up' : day < 0 ? 'down' : ''}">${pct(day)}</span>`;
+    const pr = d.profile, day = t.stats.h24.change, cap = t.soon ? 'Launching soon' : t.mcap == null ? 'New' : usd(t.mcap), chip = day == null ? '' : `<span class="chip ${day > 0 ? 'up' : day < 0 ? 'down' : ''}">${pct(day)}</span>`;
     // What the creator signed wins over anything a data feed found.
     const icons = socials(pr || t.links), pic = pr?.logo ? { ...t, icon: pr.logo } : t;
-    if (!$('#cap')) $('#top').innerHTML = `<div class="cover ${pr?.banner ? '' : 'plain'}">${pr?.banner ? `<img src="${esc(pr.banner)}" alt="" referrerpolicy="no-referrer">` : ''}</div><div class="idbar">${icon(pic, 'big')}<div class="id"><h1>${esc(t.symbol)} ${star(t.mint)}</h1><span class="dim">${esc(t.name)}</span></div><div class="socs" id="socs"></div><div class="price"><span class="dim">Market cap</span><div><b id="cap"></b><span id="chg"></span></div></div></div>`;
+    if (!$('#cap')) $('#top').innerHTML = `<div class="cover ${pr?.banner ? '' : 'plain'}">${pr?.banner ? `<img src="${esc(pr.banner)}" alt="" referrerpolicy="no-referrer">` : ''}</div><div class="idbar">${icon(pic, 'big')}<div class="id"><h1>${esc(t.symbol)} ${star(t.mint)}</h1><span class="dim">${esc(t.name)}</span></div><div class="socs" id="socs"></div><div class="price"><span class="dim">${t.soon ? "Status" : "Market cap"}</span><div><b id="cap"></b><span id="chg"></span></div></div></div>`;
     put('#socs', icons); put('#cap', cap); put('#chg', chip); put('#ft', `${icon(pic, 'sm')}<b>${esc(t.symbol)}</b><b>${cap}</b>${chip}`);
     document.title = `${t.symbol}${t.mcap ? ` $${compact(t.mcap)}` : ''} | Slopless`;
     put('#strip', [['Holders', count(t.holders)], ['24h volume', usd(t.stats.h24.volume)], ['Liquidity', usd(t.liquidity)], ['Price', price(t.price)], ['Top holders', t.audit.top == null ? '–' : `${t.audit.top.toFixed(1)}%`], ['Dev holds', t.audit.devHolds == null ? '–' : `${t.audit.devHolds.toFixed(1)}%`], ['Age', ago(t.createdAt)]].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join(''));
     put('#about', `<div class="in2"><h2>${esc(t.name)}</h2>${pr?.description ? `<p>${esc(pr.description)}</p>` : ''}
-      <div class="row">${copyBtn(t.mint)} ${flags(t)} ${t.official ? '<span class="tag ok">The Slopless coin</span>' : ''} ${d.split?.locked && d.split.treasury === 5000 && d.split.payout === 5000 ? '<a class="tag ok" href="/docs#fees" title="Read from the chain. Half is for refunds, half is for the creator, then the pool unless it’s in Build mode">50/50 fees locked</a>' : ''} ${d.build ? '<a class="tag ok" href="/docs#build" title="Chosen at launch. The creator keeps their half of the fees after graduation too">Build mode</a>' : ''} ${d.devPct ? `<span class="tag" title="Bought by the creator in the launch transaction">Dev bought ${esc(String(d.devPct))}% at launch</span>` : ''} ${t.launchpad ? `<span class="tag">${esc(t.launchpad)}</span>` : ''} ${d.pair && d.pair.id !== 'PUMP' ? `<a class="tag" href="/docs#pair" title="${esc(d.pair.symbol)} by ${esc(d.pair.issuer)}"><img src="${esc(d.pair.icon || `/pairs/${d.pair.id.toLowerCase()}.svg`)}" alt="" width="16" height="16" referrerpolicy="no-referrer" style="margin-right:6px;vertical-align:-3px;border-radius:50%">Paired with ${esc(d.pair.name)}</a>` : ''} ${d.liquidity?.started ? `<a class="tag ok" href="/docs#pool" title="Bought and added from this coin’s own fees, then locked for good">${d.liquidity.added ? `${units(d.liquidity.added, d.pair?.symbol)} added to its pool` : 'Half its fees go to its pool'}</a>` : ''} ${d.liquidity?.creator.paid ? `<a class="tag" href="/docs#claim">${units(d.liquidity.creator.paid, d.pair?.symbol)} paid to creator</a>` : ''}</div>
-      <div class="row small"><span class="dim">Your coin?</span> <a class="lnk" href="/claim/${esc(mint)}">Edit its page</a>${d.build ? ` <a class="lnk" href="/build/${esc(mint)}">Post updates and tools</a>` : ''}</div></div>`);
+      <div class="row">${copyBtn(t.mint)} ${flags(t)} ${t.official ? '<span class="tag ok">The Slopless coin</span>' : ''} ${t.house ? '<span class="tag ok" title="Launched by the people behind Slopless, not through the $100 launch page. Losses on it don’t count towards refunds">Made by Slopless</span>' : ''} ${t.soon ? '<span class="tag warn">Not live yet</span>' : ''} ${d.split?.locked && d.split.treasury === 5000 && d.split.payout === 5000 ? '<a class="tag ok" href="/docs#fees" title="Read from the chain. Half is for refunds, half is for the creator, then the pool unless it’s in Build mode">50/50 fees locked</a>' : ''} ${d.build ? '<a class="tag ok" href="/docs#build" title="Chosen at launch. The creator keeps their half of the fees after graduation too">Build mode</a>' : ''} ${d.devPct ? `<span class="tag" title="Bought by the creator in the launch transaction">Dev bought ${esc(String(d.devPct))}% at launch</span>` : ''} ${t.launchpad ? `<span class="tag">${esc(t.launchpad)}</span>` : ''} ${d.pair && d.pair.id !== 'PUMP' ? `<a class="tag" href="/docs#pair" title="${esc(d.pair.symbol)} by ${esc(d.pair.issuer)}"><img src="${esc(d.pair.icon || `/pairs/${d.pair.id.toLowerCase()}.svg`)}" alt="" width="16" height="16" referrerpolicy="no-referrer" style="margin-right:6px;vertical-align:-3px;border-radius:50%">Paired with ${esc(d.pair.name)}</a>` : ''} ${d.liquidity?.started ? `<a class="tag ok" href="/docs#pool" title="Bought and added from this coin’s own fees, then locked for good">${d.liquidity.added ? `${units(d.liquidity.added, d.pair?.symbol)} added to its pool` : 'Half its fees go to its pool'}</a>` : ''} ${d.liquidity?.creator.paid ? `<a class="tag" href="/docs#claim">${units(d.liquidity.creator.paid, d.pair?.symbol)} paid to creator</a>` : ''}</div>
+      ${t.soon ? '<p class="small">This is the only address it will launch at. Anything trading under this name before then isn’t it.</p>' : ''}<div class="row small" ${t.house ? 'hidden' : ''}><span class="dim">Your coin?</span> <a class="lnk" href="/claim/${esc(mint)}">Edit its page</a>${d.build ? ` <a class="lnk" href="/build/${esc(mint)}">Post updates and tools</a>` : ''}</div></div>`);
     // What the creator can take right now. Everyone sees it, but only the launch wallet can receive it.
     const o = d.owed, box = $('#owed');
     if (box) box.hidden = !o;
@@ -62,7 +64,10 @@ export async function token(el, ctx) {
       ['Dev’s launches', t.audit.devMints != null ? `${count(t.audit.devMints)}, ${count(t.audit.devGrads || 0)} graduated` : null], ['Main pool', t.dex ? `${esc(DEX[t.dex] || t.dex)}${t.quote ? `, ${esc(t.quote)} pair` : ''}` : null],
       ['Curve progress', t.curve != null ? `${t.curve.toFixed(1)}%` : null], ['Program', t.program], ['Decimals', t.decimals], ['Mint', copyBtn(t.mint)]]));
   }
-  paint();
+  // Before a coin exists there's nothing to chart or buy, so its page is the app and a note.
+  const waiting = () => { $('.term').hidden = $('#tabs').hidden = $('.trade').hidden = $$('aside > .box:not(#about):not(#owed)')[0].hidden = Boolean(t.soon); $$('aside > .box:not(#about):not(#owed)').forEach((b) => { b.hidden = Boolean(t.soon); }); };
+  const player = d.app ? playBox($('#playbox'), { mint, app: d.app, soon: t.soon, poster: d.profile?.banner, ctx }) : null;
+  waiting(); paint();
 
   /* chart */
   const UP = '#4ade80', DOWN = '#f87171';
@@ -198,7 +203,7 @@ export async function token(el, ctx) {
     if (e.target.closest('[data-claim]') && !claiming) payFees();
   };
   await Promise.all([draw(true), tab(true)]);
-  ctx.every(3_000, async () => { try { d = await api(`/api/token/${mint}`); if (ctx.live()) { const first = !t.pool; t = d.token; paint(); pulse(); if (first && t.pool) draw(true); } } catch { /* keep last good */ } });
+  ctx.every(3_000, async () => { try { d = await api(`/api/token/${mint}`); if (ctx.live()) { const first = !t.pool, was = t.soon; t = d.token; if (was && !t.soon) { player?.live(); waiting(); } paint(); pulse(); if (first && t.pool) draw(true); } } catch { /* keep last good */ } });
   ctx.every(5_000, () => { draw(); if (st.tab === 'trades') tab(); });
   ctx.every(30_000, () => { if (st.tab !== 'trades') tab(); });
 }

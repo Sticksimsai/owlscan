@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import express from 'express';
 import compression from 'compression';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +12,7 @@ import * as launch from './lib/launch.js';
 import * as treasury from './lib/treasury.js';
 import * as build from './lib/build.js';
 import * as apps from './lib/apps.js';
+import * as games from './lib/games.js';
 import * as tape from './lib/tape.js';
 import * as vanity from './lib/vanity.js';
 import * as site from './lib/site.js';
@@ -82,7 +82,8 @@ route('/api/token/:address', async (req, res) => {
   treasury.watch();
   const [, pools] = await Promise.all([settle(market.fresh(address)), settle(src.pools(address))]);
   if (pools?.length) market.enrich(address, pools);
-  res.json({ token: market.get(address), pools: pools || [], profile: registry.profile(address), claims: registry.canWrite(), split: launch.enabled() ? await settle(launch.checkSplit(address)) : null, devPct: launch.get(address)?.devPct || null, build: build.on(address), pair: (({ id, symbol, name, issuer, mint, icon }) => ({ id, symbol, name, issuer, mint, icon }))(launch.pairOf(address)), liquidity: launch.TREASURY ? treasury.liquidity(address) : null, owed: await settle(treasury.creatorOwed(address)) });
+  if (launch.isSoon(address)) await settle(launch.checkHouse());
+  res.json({ token: market.get(address), pools: pools || [], profile: registry.profile(address), claims: registry.canWrite(), split: launch.enabled() ? await settle(launch.checkSplit(address)) : null, devPct: launch.get(address)?.devPct || null, build: build.on(address), app: build.app(address), pair: (({ id, symbol, name, issuer, mint, icon }) => ({ id, symbol, name, issuer, mint, icon }))(launch.pairOf(address)), liquidity: launch.TREASURY ? treasury.liquidity(address) : null, owed: await settle(treasury.creatorOwed(address)) });
 });
 
 const STEP = { '1m': 60, '5m': 300, '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400 };
@@ -177,11 +178,11 @@ app.post('/api/launch/submit', limit('send', 20), express.json({ limit: '8kb' })
 const boxed = (res, html) => res.set({ 'Content-Security-Policy': apps.BOX, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }).type('html').send(html);
 const framed = (to) => (req, res, next) => { const d = req.get('sec-fetch-dest'); return d === 'iframe' ? next() : res.redirect(302, to(req)); };
 app.get('/box/preview', framed(() => '/studio'), (req, res) => boxed(res, apps.PREVIEW));
-const GAMES = { trashy: apps.wrap(fs.readFileSync(new URL('./games/trashy.html', import.meta.url), 'utf8')) }; // ours, playable before they have a coin
-app.get('/box/play/:game', framed((req) => `/play/${encodeURIComponent(req.params.game)}`), (req, res) => (Object.hasOwn(GAMES, req.params.game) ? boxed(res, GAMES[req.params.game]) : res.status(404).type('text').send('Not found')));
+app.get('/box/play/:game', framed((req) => `/play/${encodeURIComponent(req.params.game)}`), (req, res) => (games.game(req.params.game) ? boxed(res, games.game(req.params.game).html) : res.status(404).type('text').send('Not found')));
 app.get('/box/:address', ours, framed((req) => `/app/${req.params.address}`), (req, res) => { const html = build.appPage(req.params.address); return html ? boxed(res, html) : res.status(404).type('text').send('This app was taken down.'); });
 app.get('/api/builds/:address', (req, res) => res.json(market.byDev(req.params.address).filter((t) => t.build).map((t) => ({ mint: t.mint, symbol: t.symbol, name: t.name, icon: t.icon }))));
 app.get('/api/apps', act(async () => build.allApps().filter((a) => market.listed(a.mint)).map((a) => { const t = market.get(a.mint); return { mint: a.mint, title: a.title, at: a.at, symbol: t.symbol, icon: t.icon, mcap: t.mcap }; })));
+app.get('/api/play/:game', (req, res) => { const r = launch.houseGame(req.params.game); res.json(r && !launch.isSoon(r.mint) ? { mint: r.mint, symbol: r.symbol } : { mint: null }); });
 app.get('/api/build/:address', ours, act((req) => build.view(req.params.address)));
 app.post('/api/build/prepare', limit('build', 60), express.json({ limit: '1mb' }), act((req) => build.prepare(req.body || {})));
 app.post('/api/build/submit', limit('build', 60), express.json({ limit: '8kb' }), act((req) => build.submit(req.body || {})));

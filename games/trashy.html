@@ -25,7 +25,7 @@ p{margin:0;max-width:34ch;color:#c9d6cd}.big{font-size:clamp(90px,22vmin,170px);
 .go{min-width:220px;height:58px;padding:0 30px;border-radius:14px;background:#4ade80;color:#062312;font-size:21px;font-weight:800;letter-spacing:-.02em;transition:transform .1s,background .15s}.go:hover{background:#7bf0a5}.go:active{transform:scale(.96)}
 .alt{height:44px;padding:0 18px;border-radius:12px;background:#ffffff17;font-weight:700}.alt:hover{background:#ffffff2b}.row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
 .stats{display:flex;gap:26px;color:#9fb3a6;font-size:15px}.stats b{display:block;color:#f4f4ee;font-size:25px;font-weight:800;letter-spacing:-.03em}.best{color:#ffd35a}.dim{color:#8ea396;font-size:14px;font-weight:500}
-@media(max-width:560px){#power{top:92px}#lives svg{width:27px;height:27px}}
+@media(max-width:560px){.how{gap:8px}.how span{width:94px}#power{top:92px}#lives svg{width:27px;height:27px}}
 @media(max-height:560px){.how{display:none}h1{font-size:70px}.big{font-size:80px}}
 </style>
 </head>
@@ -78,7 +78,7 @@ function coin(x, y, s, kind, r = 0, o = {}) {
 /* ---------- size: the play area is always 900 tall, so every screen gets the same game ---------- */
 const H = 900, FLOOR = 832; let W = 700, vw = 700, sc = 1, off = 0, dpr = 1;
 function fit() {
-  dpr = Math.min(devicePixelRatio || 1, 2); const w = innerWidth || 360, h = innerHeight || 640; cv.width = w * dpr; cv.height = h * dpr;
+  dpr = Math.min(devicePixelRatio || 1, 2); const w = innerWidth || 360, h = innerHeight || 640; cv.width = Math.floor(w * dpr); cv.height = Math.floor(h * dpr);
   sc = h / H; vw = w / sc; W = clamp(vw, 360, 860); if (vw < 360) { sc = w / 360; vw = 360; } off = (vw - W) / 2; sky = null; if (me) me.x = clamp(me.x, 60, W - 60);
 }
 
@@ -178,6 +178,7 @@ function scene() {
   g = m; return k;
 }
 function draw() {
+  if (cv.width !== Math.floor((innerWidth || 360) * dpr) || cv.height !== Math.floor((innerHeight || 640) * dpr)) fit(); // the frame around it can change size at any time
   sky ||= scene(); g.setTransform(sc * dpr, 0, 0, sc * dpr, 0, 0); g.imageSmoothingEnabled = true;
   const h = innerHeight / sc; g.save(); if (h > H) { g.fillStyle = '#04110a'; g.fillRect(0, 0, vw, h); g.translate(0, h - H); }
   if (shake > .02 && !calm) g.translate(rand(-9, 9) * shake, rand(-9, 9) * shake); g.drawImage(sky, 0, 0);
