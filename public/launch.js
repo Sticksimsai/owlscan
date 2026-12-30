@@ -45,7 +45,7 @@ export async function launch(el, ctx) {
     <div class="fields">
       <label class="fl"><span>Description <i id="count"></i></span><textarea name="description" maxlength="280" placeholder="What is this coin about?">${v('description')}</textarea></label>
       ${linkBox('twitter')}
-      <fieldset class="fl pairs"><legend>Paired with</legend><div class="ppick">${PAIRS.map(([id, sym, name]) => `<label><input type="radio" name="pair" value="${id}" ${draft.pair === id ? 'checked' : ''}><span><img src="/pairs/${id.toLowerCase()}.svg" alt="" width="36" height="36"><b>${esc(name)}</b>${sym === name ? '<i>Default</i>' : `<i>${sym}</i>`}</span></label>`).join('')}</div><p class="dim small" id="pairsay"></p></fieldset>
+      <fieldset class="fl pairs"><legend>Paired with</legend><div class="ppick">${PAIRS.map(([id, sym, name]) => `<label><input type="radio" name="pair" value="${id}" ${draft.pair === id ? 'checked' : ''}><span><img data-icon="${id}" alt="" width="36" height="36" referrerpolicy="no-referrer"><b>${esc(name)}</b>${sym === name ? '<i>Default</i>' : `<i>${sym}</i>`}</span></label>`).join('')}</div><p class="dim small" id="pairsay"></p></fieldset>
       <div class="fl"><span>Website</span><span class="in fixed">${LOCK}<span>${esc(location.host)}/token/…</span><em>Locked</em></span><p class="dim small">Always the coin’s page here, so nobody can point buyers somewhere else.</p></div>
       <div class="fl"><span>Contract address</span><span class="in fixed">${LOCK}<span>…<b class="up">sLop</b></span><em>Automatic</em></span><p class="dim small">Every coin launched here gets an address ending in sLop.</p></div>
       <div class="fl more"><span>More links, optional</span><div class="adds">${EXTRA.map((k) => `<button type="button" class="add" data-add="${k}" ${draft[k] ? 'hidden' : ''}>${glyph(k)}${LINKS[k].name}</button>`).join('')}</div></div>
@@ -60,6 +60,10 @@ export async function launch(el, ctx) {
     <p class="dim small">All $${cost.usd} goes to the <a class="lnk" href="/treasury">treasury</a>, which shares money back with people who lose. If the launch fails, it isn’t taken. Network costs show in your wallet.</p></section></aside></div></div>`;
   const f = $('#f'), go = $('#go'), say = $('#say');
   const data = () => Object.fromEntries(TEXT.map((k) => [k, f.elements[k].value.trim()]));
+  // The token's own icon, or our drawing if it has none or it won't load.
+  function icons() {
+    for (const i of $$('[data-icon]')) { const own = `/pairs/${i.dataset.icon.toLowerCase()}.svg`, u = cost.pairs?.find((p) => p.id === i.dataset.icon)?.icon || own; if (i.dataset.src === u) continue; i.dataset.src = u; i.onerror = () => { i.onerror = null; i.src = own; }; i.src = u; }
+  }
   const now = () => { const id = f.elements.pair.value, [, symbol, name] = PAIRS.find(([x]) => x === id), p = cost.pairs?.find((x) => x.id === id); return { id, symbol, name, open: p ? p.open : id === 'PUMP' || !cost.pairs?.length, dev: p ? p.dev : id === 'PUMP' ? cost.dev : null }; };
   const dev = () => (now().dev ? Number($('#devpct').value) : 0);
   const tell = (cls, html) => { say.className = `say ${cls}`; say.innerHTML = html; };
@@ -76,6 +80,7 @@ for (const k of SOCIAL) { const l = d[k] ? readLink(k, d[k]) : null, e = $(`#s-$
     $('#unbanner').hidden = !art.banner || busy;
     const pair = now(), stock = pair.id !== 'PUMP';
     for (const i of f.elements.pair) { const p = cost.pairs?.find((x) => x.id === i.value); i.disabled = busy; i.closest('label').classList.toggle('shut', Boolean(p && !p.open)); }
+    if (!cost.loading) icons();
     $('#pairsay').textContent = !pair.open && !cost.loading ? `Pump.fun isn’t taking ${pair.symbol} pairs right now. Pick another.` : stock ? `Your coin’s price moves with ${pair.name} as well as with its own trades. Your fees are paid in ${pair.symbol}, a token that tracks the shares. Some countries don’t allow it, including the US for xStocks.` : 'Pump.fun’s own token. Your fees are paid in PUMP.';
     $('#paysin').textContent = pair.symbol;
     const pct = dev(), each = pair.dev?.sol?.[Math.round(pct * 10) - 1];
