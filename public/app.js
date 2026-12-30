@@ -9,14 +9,14 @@ import { launch } from './launch.js';
 import { buildPage } from './build.js';
 import { pulse } from './pulse.js';
 import { studio } from './studio.js';
-import { appPage } from './appframe.js';
+import { appPage, playPage } from './appframe.js';
 
 const main = $('#main');
 let stop = null, seq = 0, path = location.pathname;
 const ROUTES = [
   [/^\/$/, coins, 'Coins'], [/^\/pulse$/, pulse, 'Pulse'], [/^\/launch$/, launch, 'Launch a coin'], [/^\/watchlist$/, watchlist, 'Watchlist'],
   [/^\/token\/(\w+)$/, token, 'Token'], [/^\/(?:wallet|account)\/(\w+)$/, walletPage, 'Wallet'], [/^\/tx\/(\w+)$/, txPage, 'Transaction'],
-  [/^\/claim\/(\w+)$/, claim, 'Edit profile'], [/^\/studio$/, studio, 'Studio'], [/^\/app\/(\w+)$/, appPage, 'App'], [/^\/build\/(\w+)$/, buildPage, 'Build'], [/^\/treasury$/, treasury, 'Treasury'], [/^\/payouts$/, payouts, 'Treasury payments'], [/^\/docs$/, docs, 'Docs'],
+  [/^\/claim\/(\w+)$/, claim, 'Edit profile'], [/^\/studio$/, studio, 'Studio'], [/^\/app\/(\w+)$/, appPage, 'App'], [/^\/play\/(\w+)$/, playPage, 'Play'], [/^\/build\/(\w+)$/, buildPage, 'Build'], [/^\/treasury$/, treasury, 'Treasury'], [/^\/payouts$/, payouts, 'Treasury payments'], [/^\/docs$/, docs, 'Docs'],
 ];
 async function render() {
   path = location.pathname;

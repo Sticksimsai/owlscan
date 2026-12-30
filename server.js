@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import express from 'express';
 import compression from 'compression';
 import { fileURLToPath } from 'node:url';
@@ -176,6 +177,8 @@ app.post('/api/launch/submit', limit('send', 20), express.json({ limit: '8kb' })
 const boxed = (res, html) => res.set({ 'Content-Security-Policy': apps.BOX, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }).type('html').send(html);
 const framed = (to) => (req, res, next) => { const d = req.get('sec-fetch-dest'); return d === 'iframe' ? next() : res.redirect(302, to(req)); };
 app.get('/box/preview', framed(() => '/studio'), (req, res) => boxed(res, apps.PREVIEW));
+const GAMES = { trashy: apps.wrap(fs.readFileSync(new URL('./games/trashy.html', import.meta.url), 'utf8')) }; // ours, playable before they have a coin
+app.get('/box/play/:game', framed((req) => `/play/${encodeURIComponent(req.params.game)}`), (req, res) => (Object.hasOwn(GAMES, req.params.game) ? boxed(res, GAMES[req.params.game]) : res.status(404).type('text').send('Not found')));
 app.get('/box/:address', ours, framed((req) => `/app/${req.params.address}`), (req, res) => { const html = build.appPage(req.params.address); return html ? boxed(res, html) : res.status(404).type('text').send('This app was taken down.'); });
 app.get('/api/builds/:address', (req, res) => res.json(market.byDev(req.params.address).filter((t) => t.build).map((t) => ({ mint: t.mint, symbol: t.symbol, name: t.name, icon: t.icon }))));
 app.get('/api/apps', act(async () => build.allApps().filter((a) => market.listed(a.mint)).map((a) => { const t = market.get(a.mint); return { mint: a.mint, title: a.title, at: a.at, symbol: t.symbol, icon: t.icon, mcap: t.mcap }; })));

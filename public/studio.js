@@ -17,6 +17,7 @@ A global called slopless is already there. Don't define or import it. Every call
 - slopless.coin() gives { address, symbol, name, price, marketCap, holders, change24h } for the app's coin. Prices are in US dollars and any value can be null.
 - slopless.holder(min) asks the visitor to connect a wallet and gives { holds, amount, wallet }. Call it only from a click. It rejects if they say no.
 - slopless.save(key, value) and slopless.load(key) keep a small JSON value for this visitor. load gives null if there is nothing.
+- slopless.share(text) offers the visitor a post on X with a link to the app added. Plain words only, no links or tags. Call it from a click.
 
 Make it good: it has to work on a phone and with a keyboard, handle loading and errors, and look designed, not like a template. Write real text, never lorem ipsum. Never invent partners, statistics, audits or reviews. Never promise profit or price rises. Never ask for passwords, recovery phrases or private keys.
 

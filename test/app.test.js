@@ -678,6 +678,12 @@ test('apps are published by the launch wallet only, and run in a locked box', as
   const share = (await get(`/app/${mint}`)).body; assert.match(share, /Night Owl by \$/);
   const off = await ask({}); assert.equal((await post('/api/build/submit', { nonce: off.body.nonce, signature: sig(off.body.message) })).status, 200); assert.equal((await get(`/api/build/${mint}`)).body.live, null); assert.equal((await box('iframe')).status, 404);
 });
+test('Trashy can be played by anyone, in the same locked box as every other app', async () => {
+  const http = await import('node:http'), box = (dest, p = '/box/play/trashy') => new Promise((ok) => http.get({ port: server.address().port, path: p, headers: dest ? { 'sec-fetch-dest': dest } : {} }, (r) => { let t = ''; r.on('data', (d) => { t += d; }); r.on('end', () => ok({ status: r.statusCode, csp: r.headers['content-security-policy'], to: r.headers.location, text: t })); }));
+  const b = await box('iframe'); assert.equal(b.status, 200); assert.match(b.text, /<title>Trashy/); assert.match(b.csp, /^sandbox allow-scripts/); assert.ok(!/allow-same-origin|allow-popups/.test(b.csp));
+  assert.equal((await box('document')).to, '/play/trashy'); assert.equal((await box('iframe', '/box/play/constructor')).status, 404); assert.match((await get('/play/trashy')).body, /Play Trashy/);
+  const { check } = await import('../lib/apps.js'); assert.ok(check(fs.readFileSync(new URL('../games/trashy.html', import.meta.url), 'utf8')), 'can be published to a coin as it is');
+});
 test('Pulse puts every coin in the right stage, from its own curve', async () => {
   const { listed } = await import('../lib/market.js'), [a, b, c] = launch.live().filter((r) => r.quote !== 'SOL' && listed(r.mint)).slice(0, 3), at = (r) => pump.bondingCurvePda(new w3.PublicKey(r.mint)).toBase58(), old = [a, b, c].map((r) => chain.accounts.get(at(r)));
   const put = (r, sold, done = 0) => { const d = Buffer.alloc(200); d.writeBigUInt64LE(5n, 8); d.writeBigUInt64LE(BigInt(Math.round(793.1e12 * (1 - sold))), 24); d[48] = done; chain.accounts.set(at(r), { data: [d.toString('base64'), 'base64'], owner: PUMP, lamports: 1, executable: false }); };
