@@ -51,12 +51,14 @@ export function apply(now, text) {
   return full && /<\w/.test(full) ? { html: full.trim(), talk } : { talk, error: 'none' };
 }
 // The newest model from each family that's good at code. Worked out from OpenRouter's own list, so it never goes stale.
-const FAMILIES = [/^anthropic\/claude-.*sonnet/, /^anthropic\/claude-.*opus/, /^openai\/gpt-[\d.]+(-codex)?$/, /^google\/gemini-.*pro/, /^moonshotai\/kimi/, /^qwen\/qwen.*(coder|max)/, /^deepseek\/deepseek/, /^z-ai\/glm/];
+const FAMILIES = [/^anthropic\/claude-.*sonnet/, /^anthropic\/claude-.*opus/, /^openai\/gpt-[\d.]+(-codex|-sol)?$/, /^google\/gemini-[\d.]+-(pro|carbon|neon)/, /^moonshotai\/kimi/, /^qwen\/qwen.*(coder|max)/, /^deepseek\/deepseek/, /^z-ai\/glm/];
 export function picks(list) {
-  const ok = list.filter((m) => m.context_length >= 60_000 && (m.architecture?.output_modalities || ['text']).includes('text')), fresh = [...ok].sort((a, b) => b.created - a.created), side = /:|image|audio|mini|nano|lite|distill|vision|search|guard|safeguard/;
+  const ok = list.filter((m) => m.context_length >= 60_000 && (m.architecture?.output_modalities || ['text']).every((x) => x === 'text') && !/\((batch|tee)\)/i.test(m.name)), fresh = [...ok].sort((a, b) => b.created - a.created), side = /:|image|audio|mini|nano|lite|flash|air|distill|vision|search|guard|safeguard|latest/;
   const top = FAMILIES.map((re) => fresh.find((m) => re.test(m.id) && !side.test(m.id) && !/preview|exp|beta/.test(m.id)) || fresh.find((m) => re.test(m.id) && !side.test(m.id))).filter(Boolean);
-  return { top, free: fresh.filter((m) => m.id.endsWith(':free')).slice(0, 6), all: [...ok].sort((a, b) => a.name.localeCompare(b.name)) };
+  return { top, free: fresh.filter((m) => m.id.endsWith(':free')).sort((a, b) => known(b) - known(a)).slice(0, 6), all: [...ok].sort((a, b) => a.name.localeCompare(b.name)) };
 }
+// Free models come and go, and many are tiny. These families can usually write a whole page.
+const known = (m) => Number(/glm|qwen|deepseek|kimi|gemma|gpt|llama|nemotron.*(ultra|super)/.test(m.id));
 const per = (m) => { const f = (p) => { const n = Number(p) * 1e6; return n < 0 ? '?' : `$${n >= 10 ? n.toFixed(0) : n.toFixed(2).replace(/0$/, '').replace(/\.0$/, '')}`; }; return Number(m.pricing?.completion) === 0 ? 'free' : `${f(m.pricing?.prompt)} in, ${f(m.pricing?.completion)} out`; };
 
 /* ---------- OpenRouter ---------- */
