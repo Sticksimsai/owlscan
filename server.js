@@ -10,6 +10,7 @@ import { v1 } from './lib/v1.js';
 import * as registry from './lib/registry.js';
 import * as launch from './lib/launch.js';
 import * as treasury from './lib/treasury.js';
+import * as build from './lib/build.js';
 import * as tape from './lib/tape.js';
 import * as vanity from './lib/vanity.js';
 import * as site from './lib/site.js';
@@ -36,7 +37,7 @@ setInterval(() => hits.clear(), 60_000).unref();
 app.use('/api', (req, res, next) => {
   const n = (hits.get(ipOf(req)) || 0) + 1;
   hits.set(ipOf(req), n);
-  if (n > 240) return res.status(429).json({ error: 'Too many requests. Wait a minute and try again.' });
+  if (n > (process.env.NODE_ENV === 'test' ? 1e4 : 240)) return res.status(429).json({ error: 'Too many requests. Wait a minute and try again.' });
   res.set('Cache-Control', 'no-store');
   next();
 });
@@ -78,7 +79,7 @@ route('/api/token/:address', async (req, res) => {
   treasury.watch();
   const [, pools] = await Promise.all([settle(market.fresh(address)), settle(src.pools(address))]);
   if (pools?.length) market.enrich(address, pools);
-  res.json({ token: market.get(address), pools: pools || [], profile: registry.profile(address), claims: registry.canWrite(), split: launch.enabled() ? await settle(launch.checkSplit(address)) : null, devPct: launch.get(address)?.devPct || null, pair: (({ id, symbol, name, issuer, mint, icon }) => ({ id, symbol, name, issuer, mint, icon }))(launch.pairOf(address)), liquidity: launch.TREASURY ? treasury.liquidity(address) : null, owed: await settle(treasury.creatorOwed(address)) });
+  res.json({ token: market.get(address), pools: pools || [], profile: registry.profile(address), claims: registry.canWrite(), split: launch.enabled() ? await settle(launch.checkSplit(address)) : null, devPct: launch.get(address)?.devPct || null, build: build.on(address), pair: (({ id, symbol, name, issuer, mint, icon }) => ({ id, symbol, name, issuer, mint, icon }))(launch.pairOf(address)), liquidity: launch.TREASURY ? treasury.liquidity(address) : null, owed: await settle(treasury.creatorOwed(address)) });
 });
 
 const STEP = { '1m': 60, '5m': 300, '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400 };
@@ -169,6 +170,9 @@ app.get('/api/launch', act(async () => ({ open: launch.enabled(), claims: regist
 app.post('/api/launch/image', limit('img', 30), express.raw({ type: () => true, limit: '2mb' }), act(async (req) => { const id = launch.saveImage(req.body); return { id, url: `/media/${id}` }; }));
 app.post('/api/launch/prepare', limit('prep', 60), express.json({ limit: '8kb' }), act((req) => launch.prepare(req.body || {}, launch.baseUrl(req))));
 app.post('/api/launch/submit', limit('send', 20), express.json({ limit: '8kb' }), act((req) => launch.submit(req.body || {})));
+app.get('/api/build/:address', ours, act((req) => build.view(req.params.address)));
+app.post('/api/build/prepare', limit('build', 60), express.json({ limit: '8kb' }), act((req) => build.prepare(req.body || {})));
+app.post('/api/build/submit', limit('build', 60), express.json({ limit: '8kb' }), act((req) => build.submit(req.body || {})));
 app.get('/api/launch/:address', (req, res) => { const r = launch.get(req.params.address); return r ? res.json({ mint: r.mint, status: r.status, tx: r.tx }) : res.status(404).json({ error: 'Not found' }); });
 app.get('/api/treasury', act(() => { treasury.watch(); return treasury.overview(); }));
 app.get('/api/treasury/check/:address', limit('check', 60), act((req) => { if (!launch.TREASURY) throw Object.assign(new Error('The treasury isn’t open yet.'), { status: 400 }); return treasury.check(req.params.address); }));

@@ -1,3 +1,4 @@
+import { buildTab } from './build.js';
 import { connect, post, why } from './connect.js';
 import { $, $$, api, esc, msg, skeleton, icon, usd, price, pct, ago, count, compact, units, star, flags, copyBtn, wallet, txLink, short, socials, when, table } from './ui.js';
 
@@ -13,14 +14,14 @@ export async function token(el, ctx) {
   let t = d.token, claiming = false, note = '';
   document.title = `${t.symbol}${t.mcap ? ` $${compact(t.mcap)}` : ''} | Slopless`;
   const age = t.createdAt ? Date.now() - t.createdAt : 1e12;
-  const st = { frame: age < 2 * 3600e3 ? '1m' : age < 2 * 86400e3 ? '5m' : age < 14 * 86400e3 ? '1h' : '4h', tab: 'holders', win: 'h24', type: 'candles', unit: 'mcap' };
+  const st = { frame: age < 2 * 3600e3 ? '1m' : age < 2 * 86400e3 ? '5m' : age < 14 * 86400e3 ? '1h' : '4h', tab: d.build ? 'build' : 'holders', win: 'h24', type: 'candles', unit: 'mcap' };
   try { Object.assign(st, JSON.parse(localStorage.getItem('pumpscreener:chart2'))); } catch { /* defaults */ }
   const seg = (label, attr, list, on) => `<div class="seg" role="group" aria-label="${label}">${list.map(([k, l]) => `<button data-${attr}="${k}" aria-pressed="${k === on}">${l}</button>`).join('')}</div>`;
   el.innerHTML = `<section class="box face" id="top"></section><div class="cols"><div>
     <section class="box term"><div class="cells" id="strip"></div>
       <header class="tools"><span class="ft" id="ft"></span>${seg('Candle size', 'frame', FRAMES.map((f) => [f, f]), st.frame)}${seg('Chart type', 'type', [['candles', 'Candles'], ['area', 'Area'], ['line', 'Line']], st.type)}${seg('Show', 'unit', [['mcap', 'Market cap'], ['price', 'Price']], st.unit)}<button class="btn wide" data-full aria-pressed="false">Full screen</button></header>
       <div id="chart"><div class="ohlc" id="ohlc" aria-hidden="true"></div><div id="plot"></div><div class="mark" aria-hidden="true"><img src="/logo.svg" alt="" width="20" height="20">Slopless</div></div></section>
-    <section class="box"><header><div class="tabs" role="tablist">${[['holders', 'Holders'], ['trades', 'Trades'], ['pools', 'Pools']].map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${k === st.tab}">${l}</button>`).join('')}</div></header><div id="tab"></div></section></div>
+    <section class="box"><header><div class="tabs" role="tablist">${[...(d.build ? [['build', 'Build']] : []), ['holders', 'Holders'], ['trades', 'Trades'], ['pools', 'Pools']].map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${k === st.tab}">${l}</button>`).join('')}</div></header><div id="tab"></div></section></div>
     <aside><section class="box about" id="about"></section><section class="box owed" id="owed" hidden></section>
     <a class="btn go trade" href="https://jup.ag/swap/SOL-${esc(mint)}" target="_blank" rel="noopener" title="Opens jup.ag">Trade ${esc(t.symbol)}</a>
     <section class="box"><div class="wins" id="wins" role="group" aria-label="Time window"></div><div id="flow"></div><dl id="act"></dl></section>
@@ -39,12 +40,12 @@ export async function token(el, ctx) {
     document.title = `${t.symbol}${t.mcap ? ` $${compact(t.mcap)}` : ''} | Slopless`;
     put('#strip', [['Holders', count(t.holders)], ['24h volume', usd(t.stats.h24.volume)], ['Liquidity', usd(t.liquidity)], ['Price', price(t.price)], ['Top holders', t.audit.top == null ? '–' : `${t.audit.top.toFixed(1)}%`], ['Dev holds', t.audit.devHolds == null ? '–' : `${t.audit.devHolds.toFixed(1)}%`], ['Age', ago(t.createdAt)]].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join(''));
     put('#about', `<div class="in2"><h2>${esc(t.name)}</h2>${pr?.description ? `<p>${esc(pr.description)}</p>` : ''}
-      <div class="row">${copyBtn(t.mint)} ${flags(t)} ${t.official ? '<span class="tag ok">The Slopless coin</span>' : ''} ${d.split?.locked && d.split.treasury === 5000 && d.split.payout === 5000 ? '<a class="tag ok" href="/docs#fees" title="Read from the chain. Half is for refunds, half is for the creator, then the pool">50/50 fees locked</a>' : ''} ${d.devPct ? `<span class="tag" title="Bought by the creator in the launch transaction">Dev bought ${esc(String(d.devPct))}% at launch</span>` : ''} ${t.launchpad ? `<span class="tag">${esc(t.launchpad)}</span>` : ''} ${d.pair && d.pair.id !== 'PUMP' ? `<a class="tag" href="/docs#pair" title="${esc(d.pair.symbol)} by ${esc(d.pair.issuer)}"><img src="${esc(d.pair.icon || `/pairs/${d.pair.id.toLowerCase()}.svg`)}" alt="" width="16" height="16" referrerpolicy="no-referrer" style="margin-right:6px;vertical-align:-3px;border-radius:50%">Paired with ${esc(d.pair.name)}</a>` : ''} ${d.liquidity?.started ? `<a class="tag ok" href="/docs#pool" title="Bought and added from this coin’s own fees, then locked for good">${d.liquidity.added ? `${units(d.liquidity.added, d.pair?.symbol)} added to its pool` : 'Half its fees go to its pool'}</a>` : ''} ${d.liquidity?.creator.paid ? `<a class="tag" href="/docs#claim">${units(d.liquidity.creator.paid, d.pair?.symbol)} paid to creator</a>` : ''}</div>
-      <div class="row small"><span class="dim">Your coin?</span> <a class="lnk" href="/claim/${esc(mint)}">Edit its page</a></div></div>`);
+      <div class="row">${copyBtn(t.mint)} ${flags(t)} ${t.official ? '<span class="tag ok">The Slopless coin</span>' : ''} ${d.split?.locked && d.split.treasury === 5000 && d.split.payout === 5000 ? '<a class="tag ok" href="/docs#fees" title="Read from the chain. Half is for refunds, half is for the creator, then the pool unless it’s in Build mode">50/50 fees locked</a>' : ''} ${d.build ? '<a class="tag ok" href="/docs#build" title="Chosen at launch. The creator keeps their half of the fees after graduation too">Build mode</a>' : ''} ${d.devPct ? `<span class="tag" title="Bought by the creator in the launch transaction">Dev bought ${esc(String(d.devPct))}% at launch</span>` : ''} ${t.launchpad ? `<span class="tag">${esc(t.launchpad)}</span>` : ''} ${d.pair && d.pair.id !== 'PUMP' ? `<a class="tag" href="/docs#pair" title="${esc(d.pair.symbol)} by ${esc(d.pair.issuer)}"><img src="${esc(d.pair.icon || `/pairs/${d.pair.id.toLowerCase()}.svg`)}" alt="" width="16" height="16" referrerpolicy="no-referrer" style="margin-right:6px;vertical-align:-3px;border-radius:50%">Paired with ${esc(d.pair.name)}</a>` : ''} ${d.liquidity?.started ? `<a class="tag ok" href="/docs#pool" title="Bought and added from this coin’s own fees, then locked for good">${d.liquidity.added ? `${units(d.liquidity.added, d.pair?.symbol)} added to its pool` : 'Half its fees go to its pool'}</a>` : ''} ${d.liquidity?.creator.paid ? `<a class="tag" href="/docs#claim">${units(d.liquidity.creator.paid, d.pair?.symbol)} paid to creator</a>` : ''}</div>
+      <div class="row small"><span class="dim">Your coin?</span> <a class="lnk" href="/claim/${esc(mint)}">Edit its page</a>${d.build ? ` <a class="lnk" href="/build/${esc(mint)}">Post updates and tools</a>` : ''}</div></div>`);
     // What the creator can take right now. Everyone sees it, but only the launch wallet can receive it.
     const o = d.owed, box = $('#owed');
     if (box) box.hidden = !o;
-    if (o) put('#owed', `<div class="in2"><div class="owe"><span>Creator fees to receive</span><b>${units(o.pump, o.symbol)}</b><small>${usd(o.usd)}${o.paid ? `, ${units(o.paid, o.symbol)} received so far` : ''}</small></div><button class="btn main" data-claim ${o.confirming || o.pump < o.min ? 'disabled' : ''}>${o.confirming ? 'Confirming' : 'Receive fees'}</button><p class="small">For the wallet that launched this coin. ${d.liquidity?.started ? 'It graduated, so new fees go into its pool instead.' : 'Once it graduates, new fees go into its pool instead.'}</p><p class="small" id="claimed" role="status"></p></div>`);
+    if (o) put('#owed', `<div class="in2"><div class="owe"><span>Creator fees to receive</span><b>${units(o.pump, o.symbol)}</b><small>${usd(o.usd)}${o.paid ? `, ${units(o.paid, o.symbol)} received so far` : ''}</small></div><button class="btn main" data-claim ${o.confirming || o.pump < o.min ? 'disabled' : ''}>${o.confirming ? 'Confirming' : 'Receive fees'}</button><p class="small">For the wallet that launched this coin. ${d.build ? 'It’s in Build mode, so this half stays with the creator after graduation too.' : d.liquidity?.started ? 'It graduated, so new fees go into its pool instead.' : 'Once it graduates, new fees go into its pool instead.'}</p><p class="small" id="claimed" role="status"></p></div>`);
     if (note && $('#claimed')) $('#claimed').innerHTML = note;
     put('#wins', [['m5', '5m'], ['h1', '1h'], ['h6', '6h'], ['h24', '24h']].map(([k, w]) => `<button data-win="${k}" aria-pressed="${k === st.win}"><span>${w}</span>${pct(t.stats[k].change)}</button>`).join(''));
     const s = t.stats[st.win];
@@ -153,6 +154,7 @@ export async function token(el, ctx) {
   /* tabs */
   let tid = 0;
   const views = {
+    build: () => buildTab(mint),
     async holders() {
       const h = await api(`/api/token/${mint}/holders`);
       const C = { pool: '#338ced', lock: '#c56dd8' };

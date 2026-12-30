@@ -6,13 +6,14 @@ import { claim } from './open.js';
 import { treasury, payouts } from './treasury.js';
 import { docs } from './docs.js';
 import { launch } from './launch.js';
+import { buildPage } from './build.js';
 
 const main = $('#main');
 let stop = null, seq = 0, path = location.pathname;
 const ROUTES = [
   [/^\/$/, coins, 'Coins'], [/^\/launch$/, launch, 'Launch a coin'], [/^\/watchlist$/, watchlist, 'Watchlist'],
   [/^\/token\/(\w+)$/, token, 'Token'], [/^\/(?:wallet|account)\/(\w+)$/, walletPage, 'Wallet'], [/^\/tx\/(\w+)$/, txPage, 'Transaction'],
-  [/^\/claim\/(\w+)$/, claim, 'Edit profile'], [/^\/treasury$/, treasury, 'Treasury'], [/^\/payouts$/, payouts, 'Treasury payments'], [/^\/docs$/, docs, 'Docs'],
+  [/^\/claim\/(\w+)$/, claim, 'Edit profile'], [/^\/build\/(\w+)$/, buildPage, 'Build'], [/^\/treasury$/, treasury, 'Treasury'], [/^\/payouts$/, payouts, 'Treasury payments'], [/^\/docs$/, docs, 'Docs'],
 ];
 async function render() {
   path = location.pathname;

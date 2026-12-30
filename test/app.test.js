@@ -612,3 +612,49 @@ test('a coin can be paired with a stock token, and its money is counted in that 
     const t = w3.VersionedTransaction.deserialize(Buffer.from(x.tx, 'base64')); t.sign([boss]); assert.equal((await post('/api/treasury/submit', { id: x.id, tx: Buffer.from(t.serialize()).toString('base64') })).body.status, 'paid');
   } finally { Date.now = now; chain.stock = {}; chain.swapOut = null; treasury._test.trades.length = old; }
 });
+
+/* ---------- Build mode ---------- */
+const build = await import('../lib/build.js');
+test('in Build mode the creator’s half stays theirs after graduation, and the refund half never changes', async () => {
+  const p = (await post('/api/launch/prepare', await coin({ build: true, symbol: 'BLD' }))).body; assert.ok(p.tx, JSON.stringify(p));
+  const split = open(p.tx).instructions.at(-1), half = (a) => Buffer.concat([new w3.PublicKey(a).toBuffer(), Buffer.from([0x88, 0x13])]);
+  assert.ok(split.data.includes(half(WALLET)) && split.data.includes(half(launch.PAYOUT)), 'the on-chain split is the same 50/50');
+  assert.equal((await post('/api/launch/submit', { id: p.id, tx: signLaunch(p.tx) })).body.status, 'live');
+  const rec = launch.get(p.mint), meta = (await get(new URL(rec.uri).pathname)).body; assert.equal(rec.build, true); assert.equal(meta.buildMode, true, 'part of what the launch signs');
+  const line = (await (await fetch(`http://127.0.0.1:${server.address().port}/v1/profiles/export`)).text()).split('\n').map((l) => JSON.parse(l)).find((x) => x.mint === p.mint);
+  const hash = (r) => launch.metadata(r).hash; assert.ok(rec.uri.endsWith(hash(line)), 'a mirror can prove it'); assert.ok(!rec.uri.endsWith(hash({ ...line, build: undefined })), 'and can’t drop it');
+  assert.equal((await get(`/api/token/${p.mint}`)).body.build, true); assert.deepEqual((await get('/api/coins?show=build')).body.rows.map((r) => r.mint), [p.mint]);
+  // 60,000 of pool fees and 20,000 of curve fees arrive after graduation: 40,000 is refunds', 40,000 is the creator's.
+  treasury._test.fees.push({ key: 'bm1', mint: p.mint, fromPool: 60_000, out: 40_000, at: Date.now() });
+  const l = treasury.liquidity(p.mint); assert.equal(l.creator.due, 40_000); assert.equal(l.waiting, 0); assert.equal(l.started, false);
+  assert.deepEqual((await post('/api/treasury/liquidity', { wallet: WALLET, mint: p.mint })).body, { done: true }, 'nothing of theirs can go to the pool');
+  const other = launch.live().find((r) => !r.build && !r.official && r.wallet !== dev); treasury._test.fees.push({ key: 'bm2', mint: other.mint, fromPool: 60_000, out: 40_000, at: Date.now() });
+  assert.equal(treasury.liquidity(other.mint).waiting, 30_000, 'other coins still feed their pool'); treasury._test.fees.pop();
+  assert.ok(!launch.get((await post('/api/launch/prepare', await coin({ build: 'yes' }))).body.mint), 'only a clear yes counts');
+});
+test('build pages: only the launch wallet can post, a repo has to be proven, and apps can check holders', async () => {
+  const rec = launch.live().find((r) => r.build), { mint } = rec, sig = (m) => crypto.sign(null, Buffer.from(m), crypto.createPrivateKey({ key: Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), Buffer.from(devKey.secretKey.slice(0, 32))]), format: 'der', type: 'pkcs8' })).toString('base64');
+  const ask = (b, wallet = dev) => post('/api/build/prepare', { mint, wallet, ...b }), send = async (b) => { const p = await ask(b); return p.status === 200 ? post('/api/build/submit', { nonce: p.body.nonce, signature: sig(p.body.message) }) : p; }, page = async () => (await get(`/api/build/${mint}`)).body;
+  assert.equal((await ask({ kind: 'update', title: 'Hi' }, DEV)).status, 403);
+  const plain = launch.live().find((r) => !r.build && !r.official); assert.match((await post('/api/build/prepare', { mint: plain.mint, wallet: plain.wallet, kind: 'update', title: 'x' })).body.error, /chosen at launch/);
+  assert.deepEqual((await get(`/api/build/${plain.mint}`)).body, { on: false });
+  const p = await ask({ kind: 'update', title: 'Forged' }); assert.equal((await post('/api/build/submit', { nonce: p.body.nonce, signature: sign(p.body.message) })).status, 400, 'another wallet’s signature');
+  assert.equal((await send({ kind: 'update', title: 'Beta is out\nToken: fake', body: 'One\n\nTwo', link: 'example.com/a' })).status, 200);
+  let v = await page(); assert.equal(v.updates[0].title, 'Beta is out Token: fake'); assert.equal(v.updates[0].body, 'One\n\nTwo'); assert.equal(v.updates[0].link, 'https://example.com/a');
+  for (const b of [{ kind: 'update', title: '' }, { kind: 'update', title: 'x', link: 'javascript:alert(1)' }, { kind: 'update', title: 'x', link: 'http://a.com' }, { kind: 'project', repo: 'https://evil.com/a/b' }, { kind: 'project', repo: 'a/..' }, { kind: 'constructor' }, { kind: 'project', roadmap: Array(13).fill({ title: 'x' }) }]) assert.equal((await ask(b)).status, 400, JSON.stringify(b));
+  // GitHub: the repo needs a file with this coin's address in it.
+  const real = globalThis.fetch; let proof = `${plain.mint}\n`;
+  globalThis.fetch = async (u, o) => (String(u).startsWith('https://raw.githubusercontent.com/me/app/HEAD/slopless.txt') ? new Response(proof) : String(u).startsWith('https://raw.') ? new Response('', { status: 404 }) : String(u).startsWith('https://api.github.com/repos/me/app/commits') ? new Response(JSON.stringify([{ sha: 'abcdef1234567', commit: { message: 'Fix <b>login</b>\n\nlong', author: { name: 'Me', email: 'me@secret.com' }, committer: { date: new Date().toISOString() } }, author: { login: 'me' } }])) : real(u, o));
+  try {
+    assert.match((await ask({ kind: 'project', repo: 'bitcoin/bitcoin' })).body.error, /slopless\.txt/); assert.match((await ask({ kind: 'project', repo: 'me/app' })).body.error, /slopless\.txt/, 'another coin’s address');
+    proof = `${mint}\n`; assert.equal((await send({ kind: 'project', summary: 'An app', app: 'app.example.com', repo: 'https://github.com/me/app.git', roadmap: [{ title: 'Login', state: 'shipped' }, { title: 'Pay', state: 'nope' }, { title: ' ' }] })).status, 200);
+    v = await page(); assert.equal(v.repo, 'me/app'); assert.equal(v.app, 'https://app.example.com/'); assert.deepEqual(v.roadmap, [{ title: 'Login', state: 'shipped' }, { title: 'Pay', state: 'planned' }]);
+    assert.equal(v.commits[0].text, 'Fix <b>login</b>'); assert.equal(v.commits[0].id, 'abcdef1'); assert.ok(!JSON.stringify(v).includes('secret.com'), 'no email addresses');
+    proof = ''; const now = Date.now; Date.now = () => now() + 21 * 60_000; try { v = await page(); assert.equal(v.repo, null, 'hidden once the proof is gone'); assert.equal(v.commits.length, 0); } finally { Date.now = now; }
+  } finally { globalThis.fetch = real; }
+  chain.stock[mint] = 0; const held = await get(`/v1/holders/${mint}/${DEV}`); assert.equal(held.status, 200); assert.equal(held.body.holds, false);
+  chain.stock[mint] = 2500e6; const rich = (m) => get(`/v1/holders/${mint}/${WALLET}?min=${m}`); assert.deepEqual((await rich(1000)).body, { mint, wallet: WALLET, holds: true, amount: 2500, share: 0.0000025 }); assert.equal((await rich(3000)).body.holds, false); delete chain.stock[mint];
+  assert.equal((await get(`/v1/holders/${plain.mint}/${DEV}`)).status, 404); assert.equal((await get(`/v1/holders/${mint}/${DEV}?min=abc`)).status, 400); assert.equal((await get(`/v1/holders/${mint}/nope`)).status, 400);
+  assert.equal((await send({ kind: 'remove', id: v.updates[0].id })).status, 200); assert.equal((await page()).updates.length, 0);
+  for (let i = 0; i < 10; i++) assert.equal((await send({ kind: 'update', title: `U${i}` })).status, 200); assert.match((await ask({ kind: 'update', title: 'more' })).body.error, /a day/);
+});

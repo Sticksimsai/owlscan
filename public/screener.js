@@ -3,11 +3,11 @@ import { movers, SPAN } from './movers.js';
 
 const WIN = { m5: '5m', h1: '1h', h6: '6h', h24: '24h' };
 const SORTS = { age: ['New', 'Newest first', 'Oldest first'], mcap: ['Market cap'], holders: ['Holders'], volume: ['Volume'], change: ['24h change'] };
-const SHOW = { '': 'All', graduated: 'Graduated' };
+const SHOW = { '': 'All', build: 'Build mode', graduated: 'Graduated' };
 const LOOK = { grid: 'Grid', list: 'List' };
 const COLS = [['spark', 'Last 24h', 0, 'opt'], ['mcap', 'Market cap', 1, ''], ['change', '24h', 1, ''], ['holders', 'Holders', 1, 'opt2'], ['volume', 'Volume', 1, 'opt2'], ['liquidity', 'Liquidity', 1, 'opt'], ['age', 'Age', 1, 'opt2']];
 
-const who = (t) => `${icon(t)}<span class="nm2"><b>${esc(t.symbol)}</b> ${flags(t)}<small>${esc(t.name)}</small></span>`;
+const who = (t) => `${icon(t)}<span class="nm2"><b>${esc(t.symbol)}</b> ${flags(t)}${t.build ? ' <span class="tag ok">Build</span>' : ''}<small>${esc(t.name)}</small></span>`;
 const rows = (list, w) => list.map((t) => {
   const s = t.stats[w], b = s.buyVolume + s.sellVolume;
   return `<tr data-href="${esc(link(t))}"><td class="l" style="width:1%">${star(t.mint)}</td>
@@ -34,7 +34,7 @@ export async function coins(el, ctx) {
   el.innerHTML = `<section class="hero"><div class="pitch"><h1>Slop stops here.</h1><p>Launching a coin costs $100. That keeps throwaway coins out, and the money goes into a treasury for people who lose.</p><div class="row"><a class="btn go" href="/launch">Launch a coin</a><a class="btn" href="/docs">How it works</a></div></div>
   <div class="film"><video id="film" src="/film.mp4" poster="/film.jpg" muted loop playsinline preload="metadata" aria-label="A pixel computer fills up with free slop coins and crashes. Slopless installs, bins them all and adds a $100 launch fee."></video><button id="play" class="play" aria-label="Pause the video"></button></div>
   <div class="stats" id="sum">${['Treasury', 'Coins launched', '24h volume', 'Paid back'].map((k) => `<div><span>${k}</span><b>–</b></div>`).join('')}</div></section>
-  <section class="main" id="main-coin" hidden></section>
+  <section class="maincoin" id="main-coin" hidden></section>
   <section id="here"><div class="sec"><h2>Top movers <span class="livetag">Live</span></h2><div class="picks">${seg('Time window', 'win', WIN, st.movers)}<button class="btn roller" data-roll aria-pressed="true">Pause</button></div></div><div class="movers" id="movers"><div class="sk"></div></div></section>
   <section><div class="sec"><h2>All coins</h2><div class="picks" id="tools"><div class="seg" id="sorts" role="group" aria-label="Sort by">${sorts()}</div>${seg('Show', 'show', SHOW, st.show)}${seg('Layout', 'look', LOOK, look)}</div></div><div id="list">${skeleton(5)}</div></section>`;
   let n = 0, coinsNow = null, money = null, beat = 0;
@@ -74,7 +74,7 @@ export async function coins(el, ctx) {
     const d = coinsNow, none = !d.totals.launched; $('#tools').hidden = none;
     $('#here').hidden = !d.movers?.length;
     row.set(d.movers || [], st.movers); $('[data-roll]').hidden = !row.rolls();
-    const html = !d.rows.length ? `<div class="box">${none ? '<div class="msg"><b>No coins yet</b>The first launch shows up here.<br><a class="btn go" href="/launch">Launch the first coin</a></div>' : st.show ? msg('Nothing has graduated yet', 'Coins move here once they fill their Pump.fun curve.') : msg('Nothing to show', '')}</div>`
+    const html = !d.rows.length ? `<div class="box">${none ? '<div class="msg"><b>No coins yet</b>The first launch shows up here.<br><a class="btn go" href="/launch">Launch the first coin</a></div>' : st.show === 'build' ? msg('Nobody is in Build mode yet', 'Creators can choose it when they launch.') : st.show ? msg('Nothing has graduated yet', 'Coins move here once they fill their Pump.fun curve.') : msg('Nothing to show', '')}</div>`
       : look === 'grid' ? `<div class="grid">${d.rows.map((t) => card(t, W)).join('')}</div>` : `<div class="scroll"><table><thead>${heads(st)}</thead><tbody>${rows(d.rows, W)}</tbody></table></div>`;
     $('#list').innerHTML = html; order = d.rows.map((t) => t.mint).join();
   }

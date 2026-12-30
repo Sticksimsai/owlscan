@@ -33,6 +33,7 @@ export async function launch(el, ctx) {
   let cost = { open: false, usd: 100, sol: null, loading: true }, busy = false;
   if (draft.symbol) draft.symbol = draft.symbol.replace(/^\$+/, '');
   if (!PAIRS.some(([id]) => id === draft.pair)) draft.pair = 'PUMP';
+  if (draft.build !== '1') draft.build = '';
   const v = (k) => esc(draft[k] || '');
   const file = (k) => `<input type="file" id="f-${k}" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="${ART[k].label}">`;
   const EXTRA = SOCIAL.filter((k) => k !== 'twitter');
@@ -46,6 +47,7 @@ export async function launch(el, ctx) {
       <label class="fl"><span>Description <i id="count"></i></span><textarea name="description" maxlength="280" placeholder="What is this coin about?">${v('description')}</textarea></label>
       ${linkBox('twitter')}
       <fieldset class="fl pairs"><legend>Paired with</legend><div class="ppick">${PAIRS.map(([id, sym, name]) => `<label><input type="radio" name="pair" value="${id}" ${draft.pair === id ? 'checked' : ''}><span><img data-icon="${id}" alt="" width="36" height="36" referrerpolicy="no-referrer"><b>${esc(name)}</b>${sym === name ? '<i>Default</i>' : `<i>${sym}</i>`}</span></label>`).join('')}</div><p class="dim small" id="pairsay"></p></fieldset>
+      <fieldset class="fl pairs"><legend>After it graduates</legend><div class="ppick two2">${[['', 'Grow the pool', 'Your half of the fee goes into the coin’s own pool, for good'], ['1', 'Build mode', 'You keep your half, and get tools to show what you’re building']].map(([k, l, s]) => `<label><input type="radio" name="build" value="${k}" ${draft.build === k ? 'checked' : ''}><span><b>${l}</b><i>${s}</i></span></label>`).join('')}</div><p class="dim small">Fixed at launch. Your coin’s page shows which one you picked. <a class="lnk" href="/docs#build">About Build mode</a></p></fieldset>
       <div class="fl"><span>Website</span><span class="in fixed">${LOCK}<span>${esc(location.host)}/token/…</span><em>Locked</em></span><p class="dim small">Always the coin’s page here, so nobody can point buyers somewhere else.</p></div>
       <div class="fl"><span>Contract address</span><span class="in fixed">${LOCK}<span>…<b class="up">sLop</b></span><em>Automatic</em></span><p class="dim small">Every coin launched here gets an address ending in sLop.</p></div>
       <div class="fl more"><span>More links, optional</span><div class="adds">${EXTRA.map((k) => `<button type="button" class="add" data-add="${k}" ${draft[k] ? 'hidden' : ''}>${glyph(k)}${LINKS[k].name}</button>`).join('')}</div></div>
@@ -53,7 +55,7 @@ export async function launch(el, ctx) {
     </div>
   </form>
   <aside><section class="box pay till"><div class="fee"><span class="dim">Launch fee</span><b>$${cost.usd}</b><span class="dim" id="sol"></span></div>
-    <div class="cut"><p><span>Trading fee</span><b>1% of trades</b></p><div class="half" aria-hidden="true"><i></i><i></i></div><p class="small"><span><b>0.5%</b> to you, in <span id="paysin">PUMP</span></span><span><b>0.5%</b> to refunds</span></p><p class="dim small" style="display:block">You earn your half until the coin graduates. After that it goes into the coin’s own pool. Your coin’s page shows what you’re owed, and one click sends it to you. <a class="lnk" href="/docs#claim">How it works</a></p></div>
+    <div class="cut"><p><span>Trading fee</span><b>1% of trades</b></p><div class="half" aria-hidden="true"><i></i><i></i></div><p class="small"><span><b>0.5%</b> to you, in <span id="paysin">PUMP</span></span><span><b>0.5%</b> to refunds</span></p><p class="dim small" style="display:block"><span id="after" style="display:inline"></span> Your coin’s page shows what you’re owed, and one click sends it to you. <a class="lnk" href="/docs#claim">How it works</a></p></div>
     <div class="dev" id="dev" hidden><label for="devpct"><span>Dev buy</span><output id="devout"></output></label><input type="range" id="devpct" min="0" max="3" step="0.1" value="0" aria-describedby="devsay"><p class="small dim" id="devsay"></p></div>
     <ul class="need" id="need"></ul>
     <button class="btn go" id="go" disabled>Launch</button><div class="run" id="run" aria-hidden="true" hidden>${'<i></i>'.repeat(4)}</div><p class="say" id="say" role="status"></p>
@@ -82,7 +84,8 @@ for (const k of SOCIAL) { const l = d[k] ? readLink(k, d[k]) : null, e = $(`#s-$
     for (const i of f.elements.pair) { const p = cost.pairs?.find((x) => x.id === i.value); i.disabled = busy; i.closest('label').classList.toggle('shut', Boolean(p && !p.open)); }
     if (!cost.loading) icons();
     $('#pairsay').textContent = !pair.open && !cost.loading ? `Pump.fun isn’t taking ${pair.symbol} pairs right now. Pick another.` : stock ? `Your coin’s price moves with ${pair.name} as well as with its own trades. Your fees are paid in ${pair.symbol}, a token that tracks the shares. Some countries don’t allow it, including the US for xStocks.` : 'Pump.fun’s own token. Your fees are paid in PUMP.';
-    $('#paysin').textContent = pair.symbol;
+    $('#paysin').textContent = pair.symbol; for (const i of f.elements.build) i.disabled = busy;
+    $('#after').textContent = f.elements.build.value ? 'In Build mode your half stays yours, before and after the coin graduates.' : 'You earn your half until the coin graduates. After that it goes into the coin’s own pool.';
     const pct = dev(), each = pair.dev?.sol?.[Math.round(pct * 10) - 1];
     $('#dev').hidden = !pair.dev; $('#devpct').disabled = busy; $('#devpct').style.setProperty('--at', `${(pct / 3) * 100}%`);
     $('#devout').innerHTML = pct ? `<b>${pct}%</b> about ${sol(each)}` : 'None'; $('#devpct').setAttribute('aria-valuetext', pct ? `${pct}% of supply, about ${sol(each)}` : 'None');
@@ -93,7 +96,7 @@ for (const k of SOCIAL) { const l = d[k] ? readLink(k, d[k]) : null, e = $(`#s-$
     if (!busy && cost.open && !pair.open) go.textContent = `${pair.symbol} pairs are closed`;
     go.disabled = busy || !cost.open || !pair.open;
   }
-  const keep = () => { try { localStorage.setItem(KEEP, JSON.stringify({ ...data(), pair: f.elements.pair.value })); } catch { /* private mode */ } };
+  const keep = () => { try { localStorage.setItem(KEEP, JSON.stringify({ ...data(), pair: f.elements.pair.value, build: f.elements.build.value })); } catch { /* private mode */ } };
   async function take(k, file) {
     if (!file || busy) return;
     try {
@@ -139,7 +142,7 @@ for (const k of SOCIAL) { const l = d[k] ? readLink(k, d[k]) : null, e = $(`#s-$
       const w = await connect();
       step(2); tell('dim', 'Uploading images');
       for (const a of Object.values(art)) if (a && !a.id) a.id = (await post('/api/launch/image', a.blob)).id;
-      const body = { ...d, wallet: w.address, logo: art.logo.id, banner: art.banner?.id || '', dev: dev(), pair: pair.id };
+      const body = { ...d, wallet: w.address, logo: art.logo.id, banner: art.banner?.id || '', dev: dev(), pair: pair.id, build: f.elements.build.value === '1' }; const build = body.build;
       tell('dim', 'Checking the launch on Solana');
       let p = await post('/api/launch/prepare', body);
       if (p.setup) {
@@ -166,14 +169,14 @@ for (const k of SOCIAL) { const l = d[k] ? readLink(k, d[k]) : null, e = $(`#s-$
       if (status !== 'live') throw new Error('Solana is slow right now. Your launch may still go through. Check your wallet before trying again.');
       try { localStorage.removeItem(KEEP); } catch { /* private mode */ }
       busy = false;
-      if (ctx.live()) done(r.mint, d);
+      if (ctx.live()) done(r.mint, d, build);
       return;
     } catch (e) { if (ctx.live()) { step(0); tell('down', esc(swapped ? `${why(e, '')} The ${pair.symbol} you swapped for is in your wallet, so the next try won’t need a swap.`.replace('Nothing was charged. ', '') : why(e, 'Nothing was charged.'))); } }
     busy = false; if (ctx.live()) paint();
   }
-  function done(mint, d) {
+  function done(mint, d, build) {
     const text = `$${d.symbol.replace(/^\$/, '').toUpperCase()} is live`;
-    el.innerHTML = `<div class="done"><img src="${esc(art.logo.url)}" alt="" width="96" height="96"><h1>${esc(text)}</h1><p class="dim">Its page is up with your picture, banner and links.</p><div class="row"><a class="btn light" href="/token/${esc(mint)}">Open its page</a><a class="btn" href="https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(`${location.origin}/token/${mint}`)}" target="_blank" rel="noopener">Share on X</a><button class="btn" data-copy="${esc(mint)}">Copy address</button></div></div>`;
+    el.innerHTML = `<div class="done"><img src="${esc(art.logo.url)}" alt="" width="96" height="96"><h1>${esc(text)}</h1><p class="dim">Its page is up with your picture, banner and links.</p><div class="row"><a class="btn light" href="/token/${esc(mint)}">Open its page</a>${build ? `<a class="btn" href="/build/${esc(mint)}">Set up your project</a>` : ''}<a class="btn" href="https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(`${location.origin}/token/${mint}`)}" target="_blank" rel="noopener">Share on X</a><button class="btn" data-copy="${esc(mint)}">Copy address</button></div></div>`;
     scrollTo(0, 0);
   }
   const price = async () => { try { cost = await api('/api/launch'); } catch { /* keep last */ } if (ctx.live() && !busy && $('#need')) paint(); };
