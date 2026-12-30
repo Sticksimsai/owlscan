@@ -538,7 +538,7 @@ test('coins sort by market cap and holders, both ways', async () => {
 test('launch addresses end in sLop and sign like any Solana key', async () => {
   const { _test, ENDING } = await import('../lib/vanity.js'), seen = new Set();
   for (let i = 0; i < 2; i++) {
-    let key; while (!(key = _test.look(500)));
+    let key; while (!(key = _test.look(20))) await new Promise((r) => setTimeout(r, 1)); // let the test server breathe
     assert.ok(key.address.endsWith(ENDING)); assert.ok(!seen.has(key.address)); seen.add(key.address);
     const msg = crypto.randomBytes(200), pub = crypto.createPublicKey({ key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), new w3.PublicKey(key.address).toBuffer()]), format: 'der', type: 'spki' });
     const sig = key.sign(msg); assert.ok(crypto.verify(null, msg, pub, sig)); assert.ok(!sig.equals(key.sign(msg)), 'a new nonce every time');
