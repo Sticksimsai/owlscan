@@ -698,9 +698,17 @@ test('a coin of ours has its page and game before it launches, then goes live by
     // it paid no $100 and fills no treasury, so it can't draw on it either
     const who = w3.Keypair.generate().publicKey.toBase58(), n = treasury._test.trades.length, at = Date.now() - 1000; treasury._test.trades.push({ key: 'h1', mint, wallet: who, side: 'buy', base: 1, quote: 9e6, at }, { key: 'h2', mint, wallet: who, side: 'sell', base: 1, quote: 1, at });
     assert.equal((await get(`/api/treasury/check/${who}`)).body.net, null); treasury._test.trades.length = n;
+    // once its fees are locked to the treasury and the payout wallet, it works like any other coin
+    launch.addHouse({ ...rec, wallet: DEV, build: true, split: true }); treasury._test.trades.push({ key: 'h3', mint, wallet: who, side: 'buy', base: 1, quote: 9e6, at }, { key: 'h4', mint, wallet: who, side: 'sell', base: 1, quote: 1, at }, { key: 'h5', mint, wallet: DEV, side: 'buy', base: 1, quote: 9e6, at }, { key: 'h6', mint, wallet: DEV, side: 'sell', base: 1, quote: 1, at });
+    assert.ok((await get(`/api/treasury/check/${who}`)).body.net < 0, 'losses count'); assert.equal((await get(`/api/treasury/check/${DEV}`)).body.net, null, 'but never the creator’s own'); treasury._test.trades.length = n;
+    assert.equal((await get(`/api/token/${mint}`)).body.build, true); assert.equal((await get('/api/treasury')).body.launches, (await get('/api/coins')).body.totals.launched, 'still not counted as a $100 launch'); launch.addHouse(rec);
     for (const p of ['receive', 'claim']) assert.equal((await post(`/api/treasury/${p}`, { wallet: who, mint })).status, 400, p);
     assert.equal((await post('/v1/profiles/prepare', { mint, wallet: who, profile: {} })).status, 403); assert.equal((await post('/api/build/prepare', { kind: 'app', mint, wallet: who, title: 'x', html: '<p>x' })).status, 400);
   } finally { launch.dropOfficial(mint); chain.accounts.delete(curve); fs.rmSync(path.join(process.env.DATA_DIR, 'house.json'), { force: true }); }
+});
+test('every script the browser loads is valid', async () => {
+  const { execFileSync } = await import('node:child_process'), dir = new URL('../public/', import.meta.url), tmp = path.join(process.env.DATA_DIR, 'check.mjs');
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.js'))) { fs.copyFileSync(new URL(f, dir), tmp); assert.doesNotThrow(() => execFileSync(process.execPath, ['--check', tmp], { stdio: 'pipe' }), f); }
 });
 test('Pulse puts every coin in the right stage, from its own curve', async () => {
   const { listed } = await import('../lib/market.js'), [a, b, c] = launch.live().filter((r) => r.quote !== 'SOL' && listed(r.mint)).slice(0, 3), at = (r) => pump.bondingCurvePda(new w3.PublicKey(r.mint)).toBase58(), old = [a, b, c].map((r) => chain.accounts.get(at(r)));
