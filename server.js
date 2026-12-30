@@ -198,7 +198,6 @@ app.get(/.*/, (req, res) => (path.extname(req.path) ? res.status(404).end() : re
 if (process.env.NODE_ENV !== 'test') {
   // One forgotten error in the background should never take the site down.
   process.on('unhandledRejection', (e) => console.error('unhandled', e?.message || e));
-  site.startLoop();
   market.startLoops();
   launch.startLoops();
   treasury.startLoops();
