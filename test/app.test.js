@@ -590,6 +590,7 @@ test('a coin can be paired with a stock token, and its money is counted in that 
     assert.deepEqual(treasury.tape(mint).map((t) => t.quote.toFixed(8)), ['0.80000000', '0.30000000'], 'raw tokens, not the multiplied amount');
     const c = (await get(`/api/treasury/check/${who}`)).body; near(c.net * c.prices.pump, -101);
     skip += 60_000; near((await get(`/api/token/${mint}`)).body.token.price, 0.3 / 1e6 * 202);
+    const src = await import('../lib/sources.js'); down.add('jup.ag'); try { skip += 60_000; near((await pairs.rates(['NVDA'])).NVDA, 202); assert.deepEqual(await src.tokenUsd([NVDA]), { [NVDA]: { usd: 202, each: false } }, 'the backup already counts the multiplier'); } finally { down.delete('jup.ag'); skip += 60_000; }
     // Creator fees: 0.02 of a share waiting in the coin's vault, half of it theirs.
     const sharing = pump.feeSharingConfigPda(new w3.PublicKey(mint)); await coinAccounts(new w3.PublicKey(mint), dev, 0);
     const vault = spl.getAssociatedTokenAddressSync(new w3.PublicKey(NVDA), pump.creatorVaultPda(sharing), true, t22), d = Buffer.alloc(165);

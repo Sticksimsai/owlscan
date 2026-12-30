@@ -10,7 +10,6 @@ import { v1 } from './lib/v1.js';
 import * as registry from './lib/registry.js';
 import * as launch from './lib/launch.js';
 import * as treasury from './lib/treasury.js';
-import * as pairs from './lib/pairs.js';
 import * as tape from './lib/tape.js';
 import * as vanity from './lib/vanity.js';
 import * as site from './lib/site.js';
@@ -79,7 +78,7 @@ route('/api/token/:address', async (req, res) => {
   treasury.watch();
   const [, pools] = await Promise.all([settle(market.fresh(address)), settle(src.pools(address))]);
   if (pools?.length) market.enrich(address, pools);
-  res.json({ token: market.get(address), pools: pools || [], profile: registry.profile(address), claims: registry.canWrite(), split: launch.enabled() ? await settle(launch.checkSplit(address)) : null, devPct: launch.get(address)?.devPct || null, pair: await (async ({ id, symbol, name, issuer, mint }) => ({ id, symbol, name, issuer, mint, icon: (await pairs.icons())[id] || null }))(launch.pairOf(address)), liquidity: launch.TREASURY ? treasury.liquidity(address) : null, owed: await settle(treasury.creatorOwed(address)) });
+  res.json({ token: market.get(address), pools: pools || [], profile: registry.profile(address), claims: registry.canWrite(), split: launch.enabled() ? await settle(launch.checkSplit(address)) : null, devPct: launch.get(address)?.devPct || null, pair: (({ id, symbol, name, issuer, mint, icon }) => ({ id, symbol, name, issuer, mint, icon }))(launch.pairOf(address)), liquidity: launch.TREASURY ? treasury.liquidity(address) : null, owed: await settle(treasury.creatorOwed(address)) });
 });
 
 const STEP = { '1m': 60, '5m': 300, '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400 };
